@@ -65,6 +65,9 @@ class WattitApi(private val baseUrl: String) {
     suspend fun suggestDeparture(date: String, token: String): HttpResult =
         send("GET", "/api/car/departures/suggest?date=$date", null, token)
 
+    suspend fun voice(request: VoiceRequest, token: String): HttpResult =
+        send("POST", "/api/car/voice", ApiJson.encodeVoice(request), token)
+
     suspend fun chargeTarget(request: ChargeTargetRequest): HttpResult =
         send("POST", "/api/car/charge-target", ApiJson.encodeChargeTarget(request), null)
 

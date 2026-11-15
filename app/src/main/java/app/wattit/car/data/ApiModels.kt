@@ -285,6 +285,49 @@ data class DepartureRequest(
     val source: String = "observed",
 )
 
+@Serializable
+data class VoiceTurn(
+    /** `driver` or `wattit`. */
+    val role: String,
+    val text: String,
+)
+
+/** `context` of `POST /api/car/voice`: car values only; unknown ones are left out. */
+@Serializable
+data class VoiceContext(
+    @SerialName("soc_now") val socNow: Int,
+    @SerialName("battery_capacity_wh") val batteryCapacityWh: Int,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    @SerialName("arrival_soc") val arrivalSoc: Double? = null,
+    val destination: LatLng? = null,
+    @SerialName("remain_distance_m") val remainDistanceM: Int? = null,
+    @SerialName("route_points") val routePoints: List<LatLng>? = null,
+    @SerialName("efficiency_km_per_kwh") val efficiencyKmPerKwh: Double? = null,
+    @SerialName("charger_kw") val chargerKw: Double? = null,
+    val place: String? = null,
+)
+
+@Serializable
+data class VoiceRequest(
+    val text: String? = null,
+    val trigger: String? = null,
+    val history: List<VoiceTurn> = emptyList(),
+    val context: VoiceContext,
+)
+
+@Serializable
+data class VoiceResponse(
+    val speech: String,
+    val actions: List<CarAction> = emptyList(),
+    val fallback: Boolean = false,
+    @SerialName("saving_id") val savingId: String? = null,
+)
+
+/** 429 and 501 bodies of the voice API carry a sentence to read. */
+@Serializable
+data class VoiceRefusal(val detail: String? = null, val speech: String? = null)
+
 /** Error body: FastAPI sends either a string or a list of validation errors in `detail`. */
 @Serializable
 private data class StringDetail(val detail: String)
@@ -318,6 +361,12 @@ object ApiJson {
     fun parseSuggestion(body: String): DepartureSuggestion = json.decodeFromString(DepartureSuggestion.serializer(), body)
 
     fun encodeDeparture(request: DepartureRequest): String = json.encodeToString(DepartureRequest.serializer(), request)
+
+    fun encodeVoice(request: VoiceRequest): String = json.encodeToString(VoiceRequest.serializer(), request)
+
+    fun parseVoice(body: String): VoiceResponse = json.decodeFromString(VoiceResponse.serializer(), body)
+
+    fun parseVoiceRefusal(body: String): VoiceRefusal = json.decodeFromString(VoiceRefusal.serializer(), body)
 
     fun encodeLeakCheck(request: LeakCheckRequest): String = json.encodeToString(LeakCheckRequest.serializer(), request)
 
