@@ -5,9 +5,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 
 sealed interface HttpResult {
-    data class Ok(val body: String) : HttpResult
+    /** [note] is the decoded `X-Status-Note` header (why an empty charger list is empty), when sent. */
+    data class Ok(val body: String, val note: String? = null) : HttpResult
     /** A non-2xx answer. [retryAfterSeconds] is the `Retry-After` header when the server sent one. */
     data class Status(val code: Int, val body: String, val retryAfterSeconds: Long? = null) : HttpResult
     data class Failed(val cause: IOException) : HttpResult
@@ -32,6 +34,19 @@ class WattitApi(private val baseUrl: String) {
 
     suspend fun leakCheck(request: LeakCheckRequest, token: String?): HttpResult =
         send("POST", "/api/car/leak-check", ApiJson.encodeLeakCheck(request), token)
+
+    /** Nearby stations; [availableOnly] and [minKw] must hold for the same charger. Location is not stored by the server. */
+    suspend fun chargers(lat: Double, lng: Double, radiusM: Int, availableOnly: Boolean, minKw: Double?): HttpResult {
+        val query = buildString {
+            append("lat=").append(lat).append("&lng=").append(lng).append("&radius_m=").append(radiusM)
+            if (availableOnly) append("&available_only=true")
+            if (minKw != null) append("&min_kw=").append(minKw)
+        }
+        return send("GET", "/api/chargers?$query", null, null)
+    }
+
+    suspend fun routeChargers(request: RouteChargersRequest): HttpResult =
+        send("POST", "/api/car/chargers/along-route", ApiJson.encodeRouteChargers(request), null)
 
     suspend fun chargeTarget(request: ChargeTargetRequest): HttpResult =
         send("POST", "/api/car/charge-target", ApiJson.encodeChargeTarget(request), null)
@@ -58,7 +73,8 @@ class WattitApi(private val baseUrl: String) {
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (code in 200..299) {
-                    HttpResult.Ok(text)
+                    val note = connection.getHeaderField("X-Status-Note")?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+                    HttpResult.Ok(text, note?.takeIf { it.isNotBlank() })
                 } else {
                     HttpResult.Status(code, text, connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
                 }

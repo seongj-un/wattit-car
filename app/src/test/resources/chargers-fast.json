@@ -1,0 +1,134 @@
+[
+ {
+  "station_id": "DJ01",
+  "is_favorite": null,
+  "name": "둔산동 공영주차장",
+  "address": "대전광역시 서구 둔산동 1420",
+  "lat": 36.3518,
+  "lng": 127.379,
+  "distance_m": 517,
+  "operator": "",
+  "available_hours": "",
+  "chargers": [
+   {
+    "charger_id": "01",
+    "type": "04",
+    "capacity_kw": 100.0,
+    "status": "2",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "02",
+    "type": "04",
+    "capacity_kw": 100.0,
+    "status": "3",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "03",
+    "type": "04",
+    "capacity_kw": 100.0,
+    "status": "2",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "04",
+    "type": "04",
+    "capacity_kw": 50.0,
+    "status": "3",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "05",
+    "type": "04",
+    "capacity_kw": 7.0,
+    "status": "2",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "06",
+    "type": "04",
+    "capacity_kw": 7.0,
+    "status": "3",
+    "status_updated_at": null
+   }
+  ],
+  "synced_at": "2026-11-16T17:58:00+09:00",
+  "status_age_min": 2,
+  "stale": false
+ },
+ {
+  "station_id": "DJ03",
+  "is_favorite": null,
+  "name": "정부대전청사 주차장",
+  "address": "",
+  "lat": 36.36,
+  "lng": 127.383,
+  "distance_m": 1076,
+  "operator": "",
+  "available_hours": "",
+  "chargers": [
+   {
+    "charger_id": "01",
+    "type": "04",
+    "capacity_kw": 50.0,
+    "status": "2",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "02",
+    "type": "04",
+    "capacity_kw": 50.0,
+    "status": "2",
+    "status_updated_at": null
+   }
+  ],
+  "synced_at": "2026-11-16T17:57:00+09:00",
+  "status_age_min": 3,
+  "stale": false
+ },
+ {
+  "station_id": "DJ02",
+  "is_favorite": null,
+  "name": "한밭수목원 주차장",
+  "address": "대전광역시 서구 둔산대로 169",
+  "lat": 36.3668,
+  "lng": 127.388,
+  "distance_m": 1850,
+  "operator": "",
+  "available_hours": "",
+  "chargers": [
+   {
+    "charger_id": "01",
+    "type": "04",
+    "capacity_kw": 200.0,
+    "status": "2",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "02",
+    "type": "04",
+    "capacity_kw": 200.0,
+    "status": "3",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "03",
+    "type": "04",
+    "capacity_kw": 50.0,
+    "status": "3",
+    "status_updated_at": null
+   },
+   {
+    "charger_id": "04",
+    "type": "04",
+    "capacity_kw": 7.0,
+    "status": "3",
+    "status_updated_at": null
+   }
+  ],
+  "synced_at": "2026-11-16T17:55:00+09:00",
+  "status_age_min": 5,
+  "stale": false
+ }
+]
