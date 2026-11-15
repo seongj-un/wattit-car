@@ -427,7 +427,7 @@ private fun RowScope.Cell(value: String, weight: Float, muted: Boolean) {
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+internal fun DetailRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = text(19, color = Palette.Muted), modifier = Modifier.weight(1f))
         Text(value, style = text(32, FontWeight.SemiBold))
@@ -435,7 +435,7 @@ private fun DetailRow(label: String, value: String) {
 }
 
 @Composable
-private fun BigNumber(value: String, size: androidx.compose.ui.unit.TextUnit) {
+internal fun BigNumber(value: String, size: androidx.compose.ui.unit.TextUnit) {
     Text(
         value,
         style = TextStyle(fontFamily = Pretendard, fontSize = size, fontWeight = FontWeight.Bold, color = Palette.Navy, letterSpacing = (-0.04).em, lineHeight = size * 1.05f),
@@ -472,7 +472,7 @@ private fun FailurePanel(failure: ChargerFailure, eyebrow: String, onRetry: () -
 }
 
 /** The first number with a percent or unit in [sentence], in navy and bold. */
-private fun emphasizeNumber(sentence: String) = buildAnnotatedString {
+internal fun emphasizeNumber(sentence: String) = buildAnnotatedString {
     val match = Regex("""\d+(\.\d+)?%""").find(sentence)
     if (match == null) {
         append(sentence)
