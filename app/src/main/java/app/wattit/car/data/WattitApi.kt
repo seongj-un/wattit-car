@@ -30,6 +30,12 @@ class WattitApi(private val baseUrl: String) {
     suspend fun briefing(request: BriefingRequest, token: String?): HttpResult =
         send("POST", "/api/car/briefing", ApiJson.encodeBriefingRequest(request), token)
 
+    suspend fun leakCheck(request: LeakCheckRequest, token: String?): HttpResult =
+        send("POST", "/api/car/leak-check", ApiJson.encodeLeakCheck(request), token)
+
+    suspend fun chargeTarget(request: ChargeTargetRequest): HttpResult =
+        send("POST", "/api/car/charge-target", ApiJson.encodeChargeTarget(request), null)
+
     internal suspend fun send(method: String, path: String, body: String?, token: String?): HttpResult =
         withContext(Dispatchers.IO) {
             val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection

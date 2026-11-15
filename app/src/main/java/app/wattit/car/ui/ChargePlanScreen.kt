@@ -68,6 +68,7 @@ fun ChargePlanScreen(
     onRetryTariff: () -> Unit,
     onOpenSettings: () -> Unit = {},
     nav: TopNav = TopNav.Title(AppTab.PLAN.label),
+    actions: PlanActions = PlanActions(),
 ) {
     Box(
         Modifier
@@ -91,13 +92,13 @@ fun ChargePlanScreen(
                 HorizontalLine()
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
-                        PlanPanel(state, onRetryPlan, onOpenSettings, sizes, stacked = false, Modifier.weight(0.48f).fillMaxHeight())
+                        PlanPanel(state, onRetryPlan, onOpenSettings, actions, sizes, stacked = false, Modifier.weight(0.48f).fillMaxHeight())
                         VerticalLine()
                         TariffPanel(state.tariff, reservation, footer, state.now, onRetryTariff, Modifier.weight(0.52f).fillMaxHeight())
                     }
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        PlanPanel(state, onRetryPlan, onOpenSettings, sizes, stacked = true, Modifier.fillMaxWidth())
+                        PlanPanel(state, onRetryPlan, onOpenSettings, actions, sizes, stacked = true, Modifier.fillMaxWidth())
                         HorizontalLine()
                         TariffPanel(state.tariff, reservation, footer, state.now, onRetryTariff, Modifier.fillMaxWidth().height(StackedChartHeight))
                     }
@@ -139,6 +140,7 @@ private fun PlanPanel(
     state: ScreenState,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
+    actions: PlanActions,
     sizes: PlanTextSizes,
     stacked: Boolean,
     modifier: Modifier,
@@ -146,8 +148,8 @@ private fun PlanPanel(
     Column(modifier.padding(start = PanelPadding, end = PanelPadding, top = 44.dp, bottom = 32.dp)) {
         if (PlanStatus(state.plan, onRetry, onOpenSettings, stacked)) return@Column
         when (val plan = state.plan) {
-            is PlanState.NotNeeded -> NotNeededPlan(plan, state, sizes, stacked)
-            is PlanState.Ready -> ReadyPlan(plan, state, sizes, stacked)
+            is PlanState.NotNeeded -> NotNeededPlan(plan, state, sizes, stacked) { PlanButtons(actions) }
+            is PlanState.Ready -> ReadyPlan(plan, state, sizes, stacked) { PlanButtons(actions) }
             else -> Unit
         }
     }
@@ -183,7 +185,7 @@ private fun BigValue(value: String, size: TextUnit) {
 }
 
 @Composable
-private fun ReadyPlan(plan: PlanState.Ready, state: ScreenState, sizes: PlanTextSizes, stacked: Boolean) {
+private fun ReadyPlan(plan: PlanState.Ready, state: ScreenState, sizes: PlanTextSizes, stacked: Boolean, buttons: @Composable () -> Unit) {
     val response = plan.response
     val reservation = response.reservation
     val today = state.today
@@ -204,11 +206,12 @@ private fun ReadyPlan(plan: PlanState.Ready, state: ScreenState, sizes: PlanText
         }
         ValueRow("목표 충전", "${plan.socTarget}%", Palette.Ink)
         if (reservation != null) Foot("이 시간으로 차 예약충전을 설정하세요.")
+        buttons()
     }
 }
 
 @Composable
-private fun NotNeededPlan(plan: PlanState.NotNeeded, state: ScreenState, sizes: PlanTextSizes, stacked: Boolean) {
+private fun NotNeededPlan(plan: PlanState.NotNeeded, state: ScreenState, sizes: PlanTextSizes, stacked: Boolean, buttons: @Composable () -> Unit) {
     Column(if (stacked) Modifier else Modifier.fillMaxHeight()) {
         Eyebrow("오늘 밤은 쉬어도 됩니다")
         Headline("배터리가 ${plan.socNow}%라 ", "충전하지 않아도", " 돼요.", sizes.headline)
@@ -226,6 +229,7 @@ private fun NotNeededPlan(plan: PlanState.NotNeeded, state: ScreenState, sizes: 
                 valueSize = 24,
             )
         }
+        buttons()
     }
 }
 
@@ -290,4 +294,16 @@ fun HorizontalLine() {
 @Composable
 fun VerticalLine() {
     Box(Modifier.fillMaxHeight().width(1.dp).background(Palette.Line))
+}
+
+/** Ways out of the plan panel to the other plan screens; a null action hides its button. */
+data class PlanActions(val onTarget: (() -> Unit)? = null, val onCharging: (() -> Unit)? = null)
+
+@Composable
+private fun PlanButtons(actions: PlanActions) {
+    if (actions.onTarget == null && actions.onCharging == null) return
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        actions.onTarget?.let { SecondaryButton(PanelAction("목표 충전량 정하기", it), Modifier.weight(1f)) }
+        actions.onCharging?.let { SecondaryButton(PanelAction("충전 중이에요", it), Modifier.weight(1f)) }
+    }
 }
