@@ -17,6 +17,10 @@
     <uses-permission android:name="android.car.permission.CAR_ENERGY" />
     <!-- Pleos NaviHelper: distance left to the destination (charge target) -->
     <uses-permission android:name="pleos.car.permission.NAVI_ROUTE" />
+    <!-- NaviHelper requestRoute and addWaypoint: guide to a charger or add it as a waypoint (normal). -->
+    <uses-permission android:name="pleos.car.permission.NAVI_ROUTE_SEARCH" />
+    <!-- FusedLocation: the car's position for nearby chargers when the navigation has none (dangerous, asked on first use). -->
+    <uses-permission android:name="pleos.car.permission.FUSED_LOCATION" />
 
     <application
         android:allowBackup="false"
