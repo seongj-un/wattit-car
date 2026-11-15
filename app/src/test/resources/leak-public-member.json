@@ -1,0 +1,18 @@
+{
+ "leaking": false,
+ "leak_won": 0,
+ "cause": null,
+ "energy_kwh": 37.152,
+ "plan": null,
+ "reservation": null,
+ "unit_price_now": 358.1,
+ "unit_price_member": 358.1,
+ "speech": "지금 충전해도 괜찮아요.",
+ "assumptions": [
+  "한국소비자원 2025-12-17 발표 20개 사업자 평균 단가 기준 추정",
+  "이 충전소 사업자의 실제 요금과 다를 수 있음",
+  "기본요금 제외, kWh당 요금만 계산",
+  "급속 평균 단가는 소비자원 원문과 아직 대조하지 못한 값"
+ ],
+ "saving_id": null
+}

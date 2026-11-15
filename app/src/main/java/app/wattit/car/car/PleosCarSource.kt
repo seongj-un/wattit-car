@@ -20,6 +20,10 @@ data class CarReading(
 
 interface CarSource {
     suspend fun read(): CarReading
+
+    /** Average efficiency since the last charge in km/kWh, or null when unknown or outside 0.5..20. */
+    suspend fun efficiencyKmPerKwh(): Double? = null
+
     fun release()
 }
 
@@ -61,6 +65,25 @@ class PleosCarSource(context: Context) : CarSource {
                 vehicle.getEvBattery().getEvBatteryStateOfCharge(
                     onComplete = { value ->
                         if (continuation.isActive) continuation.resume(value?.takeIf { it in 0..100 })
+                    },
+                    onFailed = {
+                        if (continuation.isActive) continuation.resume(null)
+                    },
+                )
+            } catch (e: RuntimeException) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
+
+    override suspend fun efficiencyKmPerKwh(): Double? = withTimeoutOrNull(SOC_TIMEOUT_MS) {
+        suspendCancellableCoroutine { continuation ->
+            try {
+                vehicle.getEvBattery().getSinceChargeEvEfficiency(
+                    onComplete = { value ->
+                        // The server takes 0.5..20; right after a charge the value can be odd, so it is left out.
+                        val ok = value?.toDouble()?.takeIf { it.isFinite() && it in 0.5..20.0 }
+                        if (continuation.isActive) continuation.resume(ok)
                     },
                     onFailed = {
                         if (continuation.isActive) continuation.resume(null)
