@@ -1,0 +1,15 @@
+{
+ "speech": "가장 가까운 빈 충전기가 있는 충전소는 둔산동 공영주차장, 약 520미터 거리예요.",
+ "actions": [
+  {
+   "type": "navigate",
+   "station_id": "DJ01",
+   "name": "둔산동 공영주차장",
+   "lat": 36.3518,
+   "lng": 127.379,
+   "address": "대전광역시 서구 둔산동 1420"
+  }
+ ],
+ "fallback": true,
+ "saving_id": null
+}

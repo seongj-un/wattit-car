@@ -1,0 +1,11 @@
+{
+ "speech": "집에 도착하면 배터리가 30% 남아요. 내일 몇 시에 출발하세요?",
+ "actions": [
+  {
+   "type": "ask",
+   "question": "내일 몇 시에 출발하세요?"
+  }
+ ],
+ "fallback": false,
+ "saving_id": null
+}

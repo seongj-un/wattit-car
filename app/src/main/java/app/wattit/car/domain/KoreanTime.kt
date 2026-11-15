@@ -66,6 +66,13 @@ object Departure {
         return if (todayAt.isAfter(local)) todayAt else todayAt.plusDays(1)
     }
 
+    /** The next [time] in KST strictly after [now] (a departure said without a day). */
+    fun nextAt(time: java.time.LocalTime, now: ZonedDateTime): ZonedDateTime {
+        val local = now.withZoneSameInstant(KST)
+        val today = local.toLocalDate().atTime(time).atZone(KST)
+        return if (today.isAfter(local)) today else today.plusDays(1)
+    }
+
     fun iso(at: ZonedDateTime): String = at.withZoneSameInstant(KST).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
         .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 }

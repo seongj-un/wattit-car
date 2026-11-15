@@ -1,0 +1,72 @@
+{
+  "packageName": "app.wattit.car",
+  "appDescription": "An electric vehicle charging assistant that plans the cheapest home charging time, finds free chargers nearby and checks whether the current charging wastes money.",
+  "version": "0.1.0",
+  "actionCalls": [
+    {
+      "type": "function",
+      "function": {
+        "name": "GET_CHARGE_PLAN",
+        "description": "Shows when to charge the car tonight for the lowest electricity price and the reservation times to set.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "departTime": {
+              "type": "string",
+              "description": "Time of the next departure in 24-hour HH:MM format, when the user says it."
+            }
+          },
+          "required": []
+        },
+        "component": "activity"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "FIND_EMPTY_CHARGER",
+        "description": "Finds the nearest public chargers that are free to use now and shows them on the screen.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "fastOnly": {
+              "type": "boolean",
+              "description": "True to list only fast chargers of 50 kW or more, false to include slow chargers."
+            }
+          },
+          "required": []
+        },
+        "component": "activity"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "CHECK_MONEY_LEAK",
+        "description": "Checks whether the charging that is going on now costs more than necessary and shows how much.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "string",
+              "enum": ["home", "public"],
+              "description": "Where the car is charging: a home charger or a public charger."
+            },
+            "payment": {
+              "type": "string",
+              "enum": ["member", "roaming", "nonmember"],
+              "description": "How the public charging is paid: member card, roaming card or without membership."
+            },
+            "chargerSpeed": {
+              "type": "string",
+              "enum": ["slow", "fast"],
+              "description": "Whether the public charger is a slow or a fast charger."
+            }
+          },
+          "required": ["place"]
+        },
+        "component": "activity"
+      }
+    }
+  ]
+}

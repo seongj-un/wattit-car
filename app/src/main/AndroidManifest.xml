@@ -21,6 +21,8 @@
     <uses-permission android:name="pleos.car.permission.NAVI_ROUTE_SEARCH" />
     <!-- FusedLocation: the car's position for nearby chargers when the navigation has none (dangerous, asked on first use). -->
     <uses-permission android:name="pleos.car.permission.FUSED_LOCATION" />
+    <!-- Pleos SpeechToText: the driver's question for the voice screen (dangerous, asked on the first "말하기"). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="false"
@@ -32,10 +34,18 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Gleo AI actions from assets/schema.json (component "activity"). They only open a screen. -->
+            <intent-filter>
+                <action android:name="GET_CHARGE_PLAN" />
+                <action android:name="FIND_EMPTY_CHARGER" />
+                <action android:name="CHECK_MONEY_LEAK" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
     </application>

@@ -24,15 +24,24 @@ import app.wattit.car.car.GearStateWatcher
 import app.wattit.car.car.KeystoreTokenCipher
 import app.wattit.car.car.NoBackupTokenFile
 import app.wattit.car.car.PleosCarSource
+import app.wattit.car.car.PleosListener
 import app.wattit.car.car.PleosLocation
 import app.wattit.car.car.PleosNavi
 import app.wattit.car.car.PleosSpeaker
 import app.wattit.car.data.DeviceTokens
 import app.wattit.car.data.PrefsDriveLogStore
+import app.wattit.car.data.VoiceContext
 import app.wattit.car.data.PrefsSetupStore
 import app.wattit.car.data.WattitApi
 import app.wattit.car.domain.BriefingState
 import app.wattit.car.domain.BriefingText
+import app.wattit.car.domain.ChargerFilter
+import app.wattit.car.domain.ChargersState
+import app.wattit.car.domain.Gleo
+import app.wattit.car.domain.GleoCall
+import app.wattit.car.domain.GleoFunction
+import app.wattit.car.domain.GleoReply
+import app.wattit.car.domain.LeakInput
 import app.wattit.car.domain.LeakState
 import app.wattit.car.domain.PlanState
 import app.wattit.car.domain.RouteState
@@ -68,6 +77,16 @@ import app.wattit.car.ui.PlanController
 import app.wattit.car.ui.TargetController
 import app.wattit.car.ui.TargetScreen
 import app.wattit.car.ui.TopNav
+import app.wattit.car.ui.LocalTopAction
+import app.wattit.car.ui.TopAction
+import app.wattit.car.ui.VoiceActions
+import app.wattit.car.ui.VoiceController
+import app.wattit.car.ui.VoicePhase
+import app.wattit.car.ui.VoiceScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -183,6 +202,84 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         resetToken = tokens::reset,
     )
 
+    private val listener = PleosListener(application)
+
+    /** The car values the voice API takes; null without battery level and capacity (both required). */
+    private suspend fun voiceContext(): VoiceContext? {
+        val reading = car.read()
+        val soc = reading.socPercent ?: return null
+        val capacity = reading.capacityWh?.takeIf { it in 1000..1_000_000 } ?: return null
+        val here = navi.currentLocation() ?: if (locationAllowed) fused.last() else null
+        val destination = navi.destination()
+        val trip = destination?.let { navi.trip(it) }
+        val setup = setupStore.load()
+        return VoiceContext(
+            socNow = soc,
+            batteryCapacityWh = capacity,
+            lat = here?.lat,
+            lng = here?.lng,
+            arrivalSoc = trip?.arrivalSoc?.toDouble(),
+            destination = destination?.at,
+            remainDistanceM = destination?.remainDistanceM,
+            routePoints = trip?.waypoints?.takeIf { it.isNotEmpty() },
+            efficiencyKmPerKwh = car.efficiencyKmPerKwh(),
+            chargerKw = setup.chargerKw,
+            place = setup.place,
+        )
+    }
+
+    val voice = VoiceController(
+        scope = viewModelScope,
+        listener = listener,
+        speaker = speaker,
+        authed = tokens::authed,
+        voiceCall = api::voice,
+        context = ::voiceContext,
+        navi = navi,
+        offerSaving = { driveLog.offer(it) },
+    )
+
+    /**
+     * A Gleo Action: open the screen, run the same request the screen makes, and answer from the server's
+     * result within Gleo AI's wait. Without an answer in time the screen still shows the result.
+     */
+    suspend fun gleo(call: GleoCall): GleoReply {
+        target.close()
+        departure.close()
+        voice.close()
+        return withTimeoutOrNull(Gleo.ANSWER_LIMIT_MS) {
+            when (call.function) {
+                GleoFunction.GET_CHARGE_PLAN -> {
+                    leak.close()
+                    _tab.value = AppTab.PLAN
+                    val before = plan.state.value
+                    val time = Gleo.departTime(call)
+                    if (time != null) plan.useDeparture(app.wattit.car.domain.Departure.nextAt(time, java.time.ZonedDateTime.now(app.wattit.car.domain.KST))) else plan.refreshPlan()
+                    Gleo.planReply(plan.state.first { it !== before && it.plan !is PlanState.Loading }.plan)
+                }
+                GleoFunction.FIND_EMPTY_CHARGER -> {
+                    leak.close()
+                    route.close()
+                    _tab.value = AppTab.CHARGERS
+                    val fastOnly = call.params["fastOnly"]?.lowercase() != "false"
+                    val before = chargers.ui.value
+                    val filter = ChargerFilter(availableOnly = true, fastOnly = fastOnly)
+                    if (before.filter != filter) chargers.setFilter(filter) else chargers.load(locationRefused = !locationAllowed)
+                    val done = chargers.ui.first { it !== before && it.state !is ChargersState.Loading }.state
+                    Gleo.chargersReply((done as? ChargersState.Ready)?.stations, fastOnly)
+                }
+                GleoFunction.CHECK_MONEY_LEAK -> {
+                    val setup = setupStore.load()
+                    val place = call.params["place"]?.takeIf { it == "home" || it == "public" } ?: setup.place
+                    val input = LeakInput(place, call.params["payment"] ?: setup.payment, call.params["chargerSpeed"] ?: setup.chargerSpeed)
+                    leak.check(input)
+                    val done = leak.state.first { it !is LeakState.Loading && it != LeakState.Hidden }
+                    Gleo.leakReply((done as? LeakState.Result)?.response, failed = done !is LeakState.Asking)
+                }
+            }
+        } ?: GleoReply.fail(call.function, "Watt it is still working; the result will appear on the screen.")
+    }
+
     init {
         // The saving to confirm is the one the driver last heard: plan, briefing or home leak result.
         viewModelScope.launch { plan.state.collect { (it.plan as? PlanState.Ready)?.response?.savingId?.let(driveLog::offer) } }
@@ -234,6 +331,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         drive.stop()
         driveLog.stop()
+        listener.release()
         charging.stop()
         navi.release()
         fused.release()
@@ -261,7 +359,64 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (hasEnergyPermission()) viewModel.leak.watch()
         viewModel.locationAllowed = granted(LOCATION)
-        setContent { App(viewModel, ::openAppSettings, ::chargingPressed, ::openChargers, ::openSettingsTab) }
+        initMic()
+        setContent {
+            val voiceOn by viewModel.voice.available.collectAsStateWithLifecycle()
+            val micOn by micAllowed.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalTopAction provides if (voiceOn && micOn) TopAction("말하기", ::speakPressed) else null) {
+                App(viewModel, ::openAppSettings, ::chargingPressed, ::openChargers, ::openSettingsTab)
+            }
+        }
+        if (savedInstanceState == null) handleGleo(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleGleo(intent)
+    }
+
+    /** Gleo AI's actions arrive as intents; the callback goes back as the guide's broadcast. */
+    private fun handleGleo(intent: Intent?) {
+        intent ?: return
+        val extras = intent.extras?.let { bundle ->
+            bundle.keySet().mapNotNull { key -> runCatching { bundle.getString(key) }.getOrNull()?.let { key to it } }.toMap()
+        }.orEmpty()
+        val call = Gleo.parse(intent.action, intent.getStringExtra(Gleo.PARAM_EXTRA), extras) ?: return
+        lifecycleScope.launch {
+            val reply = viewModel.gleo(call)
+            val response = Intent(Gleo.RESPONSE_ACTION)
+                .putExtra("result", reply.status)
+                .putExtra("packageName", packageName)
+                .putExtra("response", reply.json())
+            runCatching { sendBroadcast(response) }
+        }
+    }
+
+    /** False once the driver refused the microphone: the guide hides the voice button then. */
+    private val micAllowed = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAllowed.value = granted
+        if (granted) viewModel.voice.open()
+    }
+
+    /** "말하기": ask for the microphone once, then open the voice screen. */
+    private fun speakPressed() {
+        val prefs = getSharedPreferences("permissions", MODE_PRIVATE)
+        when {
+            granted(MIC) -> viewModel.voice.open()
+            prefs.getBoolean(MIC, false) -> micAllowed.value = false
+            else -> {
+                prefs.edit().putBoolean(MIC, true).apply()
+                askMic.launch(MIC)
+            }
+        }
+    }
+
+    private fun initMic() {
+        val asked = getSharedPreferences("permissions", MODE_PRIVATE).getBoolean(MIC, false)
+        micAllowed.value = granted(MIC) || !asked
     }
 
     private fun granted(permission: String) =
@@ -328,6 +483,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val ENERGY = "android.car.permission.CAR_ENERGY"
         const val LOCATION = "pleos.car.permission.FUSED_LOCATION"
+        const val MIC = "android.permission.RECORD_AUDIO"
     }
 }
 
@@ -336,6 +492,11 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
     val briefing by viewModel.briefing.ui.collectAsStateWithLifecycle()
     if (briefing.state != BriefingState.Closed) {
         BriefingScreen(briefing, onShowPlan = viewModel.briefing::showPlan, onClose = viewModel.briefing::close)
+        return
+    }
+    val voice by viewModel.voice.ui.collectAsStateWithLifecycle()
+    if (voice.phase != VoicePhase.HIDDEN) {
+        VoiceScreen(voice, VoiceActions(onListen = viewModel.voice::listenAgain, onAccept = viewModel.voice::accept, onClose = viewModel.voice::close))
         return
     }
     val planState by viewModel.plan.state.collectAsStateWithLifecycle()
