@@ -48,6 +48,23 @@ class WattitApi(private val baseUrl: String) {
     suspend fun routeChargers(request: RouteChargersRequest): HttpResult =
         send("POST", "/api/car/chargers/along-route", ApiJson.encodeRouteChargers(request), null)
 
+    suspend fun savingsSummary(month: String, token: String): HttpResult =
+        send("GET", "/api/car/savings/summary?month=$month", null, token)
+
+    /** [savingId] is the server's UUID; anything else is not sent. */
+    suspend fun confirmSaving(savingId: String, token: String): HttpResult {
+        if (!UUID_PATTERN.matches(savingId)) return HttpResult.Status(404, "")
+        return send("POST", "/api/car/savings/$savingId/confirm", null, token)
+    }
+
+    suspend fun postDeparture(departedAt: String, token: String): HttpResult =
+        send("POST", "/api/car/departures", ApiJson.encodeDeparture(DepartureRequest(departedAt)), token)
+
+    suspend fun deleteDepartures(token: String): HttpResult = send("DELETE", "/api/car/departures", null, token)
+
+    suspend fun suggestDeparture(date: String, token: String): HttpResult =
+        send("GET", "/api/car/departures/suggest?date=$date", null, token)
+
     suspend fun chargeTarget(request: ChargeTargetRequest): HttpResult =
         send("POST", "/api/car/charge-target", ApiJson.encodeChargeTarget(request), null)
 
@@ -65,7 +82,7 @@ class WattitApi(private val baseUrl: String) {
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                } else if (method != "GET") {
+                } else if (method == "POST") {
                     connection.doOutput = true
                     connection.setFixedLengthStreamingMode(0)
                 }
@@ -90,3 +107,5 @@ class WattitApi(private val baseUrl: String) {
         const val READ_TIMEOUT_MS = 15_000
     }
 }
+
+private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

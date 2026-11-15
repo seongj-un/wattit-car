@@ -297,13 +297,25 @@ fun VerticalLine() {
 }
 
 /** Ways out of the plan panel to the other plan screens; a null action hides its button. */
-data class PlanActions(val onTarget: (() -> Unit)? = null, val onCharging: (() -> Unit)? = null)
+data class PlanActions(
+    val onTarget: (() -> Unit)? = null,
+    val onCharging: (() -> Unit)? = null,
+    /** Screen 11: tomorrow's departure. */
+    val onDeparture: (() -> Unit)? = null,
+)
 
 @Composable
 private fun PlanButtons(actions: PlanActions) {
-    if (actions.onTarget == null && actions.onCharging == null) return
-    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        actions.onTarget?.let { SecondaryButton(PanelAction("목표 충전량 정하기", it), Modifier.weight(1f)) }
-        actions.onCharging?.let { SecondaryButton(PanelAction("충전 중이에요", it), Modifier.weight(1f)) }
+    val buttons = listOfNotNull(
+        actions.onDeparture?.let { PanelAction("출발 시각 바꾸기", it) },
+        actions.onTarget?.let { PanelAction("목표 충전량 정하기", it) },
+        actions.onCharging?.let { PanelAction("충전 중이에요", it) },
+    )
+    // Two per row: three labels this long do not fit side by side on the portrait panel.
+    buttons.chunked(2).forEachIndexed { i, row ->
+        Row(Modifier.fillMaxWidth().padding(top = if (i == 0) 18.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { SecondaryButton(it, Modifier.weight(1f)) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
     }
 }

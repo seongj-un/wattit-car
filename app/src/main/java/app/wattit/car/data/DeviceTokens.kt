@@ -45,6 +45,25 @@ class DeviceTokens(
         issue()
     }
 
+    /**
+     * Calls an API that needs the token. On a 401 the stored token is dropped, a new one issued and the call
+     * made once more (guide section 4); a second 401 is returned as is. Null when there is no token.
+     */
+    suspend fun authed(call: suspend (String) -> HttpResult): HttpResult? {
+        val token = get() ?: return null
+        val first = call(token)
+        if (first !is HttpResult.Status || first.code != 401) return first
+        invalidate(token)
+        val again = get() ?: return null
+        return call(again)
+    }
+
+    /** "절약 기록 새로 시작": drop the token so the next [get] registers as a new device. */
+    suspend fun reset() = mutex.withLock {
+        cached = null
+        runCatching { file.delete() }
+    }
+
     /** Forget a token the server refused (401) and issue a new one on the next [get]. */
     suspend fun invalidate(refused: String) = mutex.withLock {
         if (cached == refused || cached == null) {

@@ -20,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import app.wattit.car.car.EvChargeStateWatcher
 import app.wattit.car.car.GearDriveWatcher
 import app.wattit.car.car.GearReader
+import app.wattit.car.car.GearStateWatcher
 import app.wattit.car.car.KeystoreTokenCipher
 import app.wattit.car.car.NoBackupTokenFile
 import app.wattit.car.car.PleosCarSource
@@ -27,11 +28,13 @@ import app.wattit.car.car.PleosLocation
 import app.wattit.car.car.PleosNavi
 import app.wattit.car.car.PleosSpeaker
 import app.wattit.car.data.DeviceTokens
+import app.wattit.car.data.PrefsDriveLogStore
 import app.wattit.car.data.PrefsSetupStore
 import app.wattit.car.data.WattitApi
 import app.wattit.car.domain.BriefingState
 import app.wattit.car.domain.BriefingText
 import app.wattit.car.domain.LeakState
+import app.wattit.car.domain.PlanState
 import app.wattit.car.domain.RouteState
 import app.wattit.car.domain.TargetState
 import app.wattit.car.ui.AppTab
@@ -42,6 +45,18 @@ import app.wattit.car.ui.ChargePlanScreen
 import app.wattit.car.ui.ChargersActions
 import app.wattit.car.ui.ChargersController
 import app.wattit.car.ui.ChargersScreen
+import app.wattit.car.ui.DepartureActions
+import app.wattit.car.ui.DepartureController
+import app.wattit.car.ui.DepartureScreen
+import app.wattit.car.ui.DepartureState
+import app.wattit.car.ui.DriveLog
+import app.wattit.car.ui.PermissionLine
+import app.wattit.car.ui.SavingsActions
+import app.wattit.car.ui.SavingsController
+import app.wattit.car.ui.SavingsScreen
+import app.wattit.car.ui.SettingsActions
+import app.wattit.car.ui.SettingsController
+import app.wattit.car.ui.SettingsScreen
 import app.wattit.car.ui.RouteActions
 import app.wattit.car.ui.RouteController
 import app.wattit.car.ui.RouteScreen
@@ -55,6 +70,7 @@ import app.wattit.car.ui.TargetScreen
 import app.wattit.car.ui.TopNav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * One view model for the app's life (one ignition cycle: the car stops third-party apps when it is
@@ -76,7 +92,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val setupStore = PrefsSetupStore(application)
 
     /** Tabs whose screens exist; the others are added by later screens rather than shown empty. */
-    val tabs = listOf(AppTab.PLAN, AppTab.CHARGERS)
+    val tabs = listOf(AppTab.PLAN, AppTab.CHARGERS, AppTab.SAVINGS, AppTab.SETTINGS)
     private val _tab = MutableStateFlow(AppTab.PLAN)
     val tab = _tab.asStateFlow()
 
@@ -139,10 +155,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         routeCall = api::routeChargers,
     )
 
+    private val driveLogStore = PrefsDriveLogStore(application)
+
+    /** Observed departures and saving confirmation; started once per app run (one ignition). */
+    val driveLog = DriveLog(
+        scope = viewModelScope,
+        gear = GearStateWatcher(application),
+        car = car,
+        store = driveLogStore,
+        authed = tokens::authed,
+        postDeparture = api::postDeparture,
+        confirmSaving = api::confirmSaving,
+    ).also { it.start() }
+
+    val savings = SavingsController(viewModelScope, tokens::authed, api::savingsSummary)
+
+    val departure = DepartureController(viewModelScope, tokens::authed, api::suggestDeparture)
+
+    val settings = SettingsController(
+        scope = viewModelScope,
+        car = car,
+        store = setupStore,
+        log = driveLogStore,
+        onSetupChanged = { plan.refreshPlan() },
+        authed = tokens::authed,
+        deleteDepartures = api::deleteDepartures,
+        resetToken = tokens::reset,
+    )
+
+    init {
+        // The saving to confirm is the one the driver last heard: plan, briefing or home leak result.
+        viewModelScope.launch { plan.state.collect { (it.plan as? PlanState.Ready)?.response?.savingId?.let(driveLog::offer) } }
+        viewModelScope.launch { briefing.ui.collect { (it.state as? BriefingState.Ready)?.response?.savingId?.let(driveLog::offer) } }
+        viewModelScope.launch { leak.state.collect { (it as? LeakState.Result)?.response?.takeIf { r -> r.cause == "time" }?.savingId?.let(driveLog::offer) } }
+    }
+
     fun select(tab: AppTab) {
         if (tab !in tabs) return
         if (tab != AppTab.CHARGERS) route.close()
+        if (tab == AppTab.SAVINGS && _tab.value != AppTab.SAVINGS) savings.open()
         _tab.value = tab
+    }
+
+    /** Screen 11's answer: plan with that departure and show the plan. */
+    fun useDeparture(time: java.time.LocalTime) {
+        val at = departure.departure(time)
+        departure.close()
+        _tab.value = AppTab.PLAN
+        plan.useDeparture(at)
     }
 
     /** Plan to the charge-target screen's result, or back to the usual target. */
@@ -173,6 +233,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         drive.stop()
+        driveLog.stop()
         charging.stop()
         navi.release()
         fused.release()
@@ -200,11 +261,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (hasEnergyPermission()) viewModel.leak.watch()
         viewModel.locationAllowed = granted(LOCATION)
-        setContent { App(viewModel, ::openAppSettings, ::chargingPressed, ::openChargers) }
+        setContent { App(viewModel, ::openAppSettings, ::chargingPressed, ::openChargers, ::openSettingsTab) }
     }
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Screen 12 lists the permissions the driver decides (the dangerous ones) and whether they are granted. */
+    private fun openSettingsTab() {
+        viewModel.select(AppTab.SETTINGS)
+        viewModel.settings.open(
+            listOf(
+                PermissionLine("위치(주변 충전소)", granted(LOCATION)),
+                PermissionLine("충전 상태(돈이 새고 있어요)", granted(ENERGY)),
+            ),
+        )
+    }
 
     /** The charger tab: ask for the location once, then load either way (the navigation may know the position). */
     private fun openChargers() {
@@ -260,7 +332,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPressed: () -> Unit, openChargers: () -> Unit) {
+private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPressed: () -> Unit, openChargers: () -> Unit, openSettingsTab: () -> Unit) {
     val briefing by viewModel.briefing.ui.collectAsStateWithLifecycle()
     if (briefing.state != BriefingState.Closed) {
         BriefingScreen(briefing, onShowPlan = viewModel.briefing::showPlan, onClose = viewModel.briefing::close)
@@ -280,8 +352,28 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
         )
         return
     }
+    val departure by viewModel.departure.state.collectAsStateWithLifecycle()
+    if (departure != DepartureState.Hidden) {
+        DepartureScreen(
+            departure,
+            DepartureActions(
+                onUse = viewModel::useDeparture,
+                onPick = viewModel.departure::pick,
+                onStep = viewModel.departure::step,
+                onRetry = viewModel.departure::open,
+                onClose = viewModel.departure::close,
+            ),
+        )
+        return
+    }
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val nav = TopNav.Tabs(viewModel.tabs, tab) { picked -> if (picked == AppTab.CHARGERS) openChargers() else viewModel.select(picked) }
+    val nav = TopNav.Tabs(viewModel.tabs, tab) { picked ->
+        when (picked) {
+            AppTab.CHARGERS -> openChargers()
+            AppTab.SETTINGS -> openSettingsTab()
+            else -> viewModel.select(picked)
+        }
+    }
     val target by viewModel.target.state.collectAsStateWithLifecycle()
     if (target != TargetState.Hidden) {
         TargetScreen(
@@ -327,7 +419,35 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
                 )
             }
         }
-        AppTab.PLAN, AppTab.SAVINGS, AppTab.SETTINGS -> ChargePlanScreen(
+        AppTab.SAVINGS -> {
+            val savings by viewModel.savings.state.collectAsStateWithLifecycle()
+            SavingsScreen(
+                savings,
+                viewModel.savings.thisMonth,
+                nav,
+                SavingsActions(
+                    onMonth = viewModel.savings::show,
+                    onPrevious = viewModel.savings::previous,
+                    onFollowing = viewModel.savings::following,
+                    onRetry = viewModel.savings::open,
+                ),
+            )
+        }
+        AppTab.SETTINGS -> {
+            val settings by viewModel.settings.ui.collectAsStateWithLifecycle()
+            SettingsScreen(
+                settings,
+                nav,
+                SettingsActions(
+                    onUpdate = viewModel.settings::update,
+                    onAsk = viewModel.settings::ask,
+                    onConfirm = viewModel.settings::confirm,
+                    onCancel = viewModel.settings::cancel,
+                    onOpenSettings = openSettings,
+                ),
+            )
+        }
+        AppTab.PLAN -> ChargePlanScreen(
             state = planState,
             onRetryPlan = viewModel.plan::refreshPlan,
             onRetryTariff = viewModel.plan::refreshTariff,
@@ -335,6 +455,7 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
             nav = nav,
             actions = PlanActions(
                 onTarget = viewModel.target::open,
+                onDeparture = viewModel.departure::open,
                 // Shown while the car's charging state is not watched (no permission or no property).
                 onCharging = if (watching) null else chargingPressed,
             ),

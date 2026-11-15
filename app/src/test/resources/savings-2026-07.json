@@ -1,0 +1,15 @@
+{
+ "month": "2026-07",
+ "month_won": 9700,
+ "month_count": 3,
+ "year": 2026,
+ "year_won": 50495,
+ "year_count": 16,
+ "total_won": 50495,
+ "by_cause": {
+  "time_won": 44995,
+  "payment_won": 5500
+ },
+ "speech": "7월 와트잇으로 약 9,700원, 올해 약 50,495원 아꼈어요.",
+ "note": "추천을 따랐을 때 아낀 금액(서버 계산값)이며 실제 청구 요금과 다를 수 있습니다."
+}
