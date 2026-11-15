@@ -158,6 +158,91 @@ data class ChargeTargetResponse(
     val speech: String,
 )
 
+@Serializable
+data class ChargerOut(
+    @SerialName("charger_id") val chargerId: String = "",
+    val type: String? = null,
+    @SerialName("capacity_kw") val capacityKw: Double? = null,
+    /** Public API status code as sent; only "2" means free. */
+    val status: String? = null,
+)
+
+/** One station of `GET /api/chargers` (sorted nearest first). */
+@Serializable
+data class StationOut(
+    @SerialName("station_id") val stationId: String,
+    val name: String,
+    val address: String? = null,
+    val lat: Double,
+    val lng: Double,
+    @SerialName("distance_m") val distanceM: Int? = null,
+    val operator: String? = null,
+    val chargers: List<ChargerOut> = emptyList(),
+    @SerialName("status_age_min") val statusAgeMin: Int? = null,
+    val stale: Boolean? = null,
+)
+
+@Serializable
+data class LatLng(val lat: Double, val lng: Double)
+
+/** `POST /api/car/chargers/along-route` request. */
+@Serializable
+data class RouteChargersRequest(
+    val origin: LatLng,
+    val destination: LatLng,
+    @SerialName("route_points") val routePoints: List<LatLng> = emptyList(),
+    @SerialName("soc_now") val socNow: Int,
+    @SerialName("arrival_soc") val arrivalSoc: Double? = null,
+    @SerialName("remain_distance_m") val remainDistanceM: Int? = null,
+    @SerialName("efficiency_km_per_kwh") val efficiencyKmPerKwh: Double? = null,
+    @SerialName("battery_capacity_wh") val batteryCapacityWh: Int? = null,
+)
+
+@Serializable
+data class RouteCharger(
+    @SerialName("station_id") val stationId: String,
+    val name: String,
+    /** Station address, or null when the cache has none. */
+    val address: String? = null,
+    val lat: Double,
+    val lng: Double,
+    @SerialName("along_m") val alongM: Int? = null,
+    @SerialName("offset_m") val offsetM: Int? = null,
+    @SerialName("distance_m") val distanceM: Int,
+    @SerialName("available_count") val availableCount: Int,
+    @SerialName("max_kw") val maxKw: Double? = null,
+    @SerialName("est_soc") val estSoc: Double? = null,
+    val reachable: Boolean? = null,
+    @SerialName("runs_out") val runsOut: Boolean? = null,
+    @SerialName("status_age_min") val statusAgeMin: Int? = null,
+    val stale: Boolean? = null,
+)
+
+/** An action the server suggests: add_waypoint, navigate, ask, set_reservation. */
+@Serializable
+data class CarAction(
+    val type: String,
+    @SerialName("station_id") val stationId: String? = null,
+    val name: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    /** Station address for the navigation's RouteInfo; null when the cache has none. */
+    val address: String? = null,
+    val question: String? = null,
+    @SerialName("start_hhmm") val startHhmm: String? = null,
+    @SerialName("end_hhmm") val endHhmm: String? = null,
+)
+
+@Serializable
+data class RouteChargersResponse(
+    @SerialName("need_charge") val needCharge: Boolean? = null,
+    val chargers: List<RouteCharger> = emptyList(),
+    val speech: String,
+    val actions: List<CarAction> = emptyList(),
+    @SerialName("coverage_note") val coverageNote: String? = null,
+    @SerialName("route_m") val routeM: Int? = null,
+)
+
 /** Error body: FastAPI sends either a string or a list of validation errors in `detail`. */
 @Serializable
 private data class StringDetail(val detail: String)
@@ -179,6 +264,12 @@ object ApiJson {
     fun encodeBriefingRequest(request: BriefingRequest): String = json.encodeToString(BriefingRequest.serializer(), request)
 
     fun parseBriefing(body: String): BriefingResponse = json.decodeFromString(BriefingResponse.serializer(), body)
+
+    fun parseStations(body: String): List<StationOut> = json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(StationOut.serializer()), body)
+
+    fun encodeRouteChargers(request: RouteChargersRequest): String = json.encodeToString(RouteChargersRequest.serializer(), request)
+
+    fun parseRouteChargers(body: String): RouteChargersResponse = json.decodeFromString(RouteChargersResponse.serializer(), body)
 
     fun encodeLeakCheck(request: LeakCheckRequest): String = json.encodeToString(LeakCheckRequest.serializer(), request)
 
