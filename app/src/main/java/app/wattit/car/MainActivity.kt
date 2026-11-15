@@ -1,6 +1,9 @@
 package app.wattit.car
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,7 +53,24 @@ class MainActivity : ComponentActivity() {
                 state = state,
                 onRetryPlan = viewModel.controller::refreshPlan,
                 onRetryTariff = viewModel.controller::refreshTariff,
+                onOpenSettings = ::openAppSettings,
             )
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.controller.setVisible(true)
+    }
+
+    override fun onStop() {
+        viewModel.controller.setVisible(false)
+        super.onStop()
+    }
+
+    /** "권한 확인": this app's page in system settings, where the car permissions are listed. */
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        runCatching { startActivity(intent) }
     }
 }

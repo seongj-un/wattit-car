@@ -62,7 +62,12 @@ internal fun text(size: Int, weight: FontWeight = FontWeight.Normal, color: Colo
     TextStyle(fontFamily = Pretendard, fontSize = size.sp, fontWeight = weight, color = color, lineHeight = (size * 1.35).sp)
 
 @Composable
-fun ChargePlanScreen(state: ScreenState, onRetryPlan: () -> Unit, onRetryTariff: () -> Unit) {
+fun ChargePlanScreen(
+    state: ScreenState,
+    onRetryPlan: () -> Unit,
+    onRetryTariff: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+) {
     Box(
         Modifier
             .fillMaxSize()
@@ -85,13 +90,13 @@ fun ChargePlanScreen(state: ScreenState, onRetryPlan: () -> Unit, onRetryTariff:
                 HorizontalLine()
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
-                        PlanPanel(state, onRetryPlan, sizes, stacked = false, Modifier.weight(0.48f).fillMaxHeight())
+                        PlanPanel(state, onRetryPlan, onOpenSettings, sizes, stacked = false, Modifier.weight(0.48f).fillMaxHeight())
                         VerticalLine()
                         TariffPanel(state.tariff, reservation, footer, state.now, onRetryTariff, Modifier.weight(0.52f).fillMaxHeight())
                     }
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        PlanPanel(state, onRetryPlan, sizes, stacked = true, Modifier.fillMaxWidth())
+                        PlanPanel(state, onRetryPlan, onOpenSettings, sizes, stacked = true, Modifier.fillMaxWidth())
                         HorizontalLine()
                         TariffPanel(state.tariff, reservation, footer, state.now, onRetryTariff, Modifier.fillMaxWidth().height(StackedChartHeight))
                     }
@@ -173,52 +178,20 @@ private fun Chip(label: String, value: String, compact: Boolean, modifier: Modif
 }
 
 @Composable
-private fun PlanPanel(state: ScreenState, onRetry: () -> Unit, sizes: PlanTextSizes, stacked: Boolean, modifier: Modifier) {
+private fun PlanPanel(
+    state: ScreenState,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    sizes: PlanTextSizes,
+    stacked: Boolean,
+    modifier: Modifier,
+) {
     Column(modifier.padding(start = PanelPadding, end = PanelPadding, top = 44.dp, bottom = 32.dp)) {
+        if (PlanStatus(state.plan, onRetry, onOpenSettings, stacked)) return@Column
         when (val plan = state.plan) {
-            PlanState.Loading -> Notice("차량 정보와 요금을 확인하고 있어요.", null, null)
-            PlanState.VehicleUnavailable -> Notice("차량 정보를 읽지 못했어요.", "배터리 잔량을 받지 못해 계획을 세우지 않았어요.", onRetry)
-            PlanState.CapacityUnknown -> Notice("배터리 용량을 확인해야 해요.", "차량이 배터리 용량을 알려 주지 않아 계획을 세우지 않았어요.", onRetry)
-            PlanState.ServerNotReady -> Notice("서버 준비 중이에요.", "충전 계획 기능이 아직 서버에 올라가지 않았어요.\n잠시 후 다시 시도해 주세요.", onRetry)
-            PlanState.Offline -> Notice("서버에 연결하지 못했어요.", "인터넷 연결을 확인한 뒤 다시 시도해 주세요.", onRetry)
-            is PlanState.Refused -> Notice("계획을 세우지 못했어요.", plan.message, onRetry)
-            is PlanState.Failed -> Notice(
-                "계획을 받지 못했어요.",
-                plan.code?.let { "서버 오류(코드 $it)가 났어요.\n잠시 후 다시 시도해 주세요." } ?: "서버 응답을 읽지 못했어요.",
-                onRetry,
-            )
             is PlanState.NotNeeded -> NotNeededPlan(plan, state, sizes, stacked)
             is PlanState.Ready -> ReadyPlan(plan, state, sizes, stacked)
-        }
-    }
-}
-
-@Composable
-private fun Eyebrow(value: String) {
-    Text(value, style = text(16, FontWeight.SemiBold, Palette.TealText).copy(letterSpacing = 1.6.sp))
-    Spacer(Modifier.height(14.dp))
-}
-
-@Composable
-private fun Notice(title: String, body: String?, onRetry: (() -> Unit)?) {
-    Eyebrow("언제 꽂을지, 대신 정했습니다")
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        Text(title, style = text(32, FontWeight.SemiBold))
-        if (body != null) {
-            Spacer(Modifier.height(12.dp))
-            // Android wraps Korean between any two syllables, so each sentence gets its own line.
-            Text(body, style = text(19, color = Palette.Muted))
-        }
-        if (onRetry != null) {
-            Spacer(Modifier.height(28.dp))
-            Button(
-                onClick = onRetry,
-                shape = RoundedCornerShape(6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.Navy, contentColor = Palette.Canvas),
-                modifier = Modifier.heightIn(min = 64.dp),
-            ) {
-                Text("다시 시도", style = text(20, FontWeight.SemiBold, Palette.Canvas))
-            }
+            else -> Unit
         }
     }
 }

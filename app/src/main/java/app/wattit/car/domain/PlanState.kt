@@ -47,6 +47,16 @@ sealed interface TariffState {
 
 object PlanResults {
 
+    /**
+     * Whether trying again later can help: no answer, a server error, or the API not deployed yet.
+     * A refusal (422) or an unreadable answer comes back the same way every time.
+     */
+    fun retryable(plan: PlanState): Boolean = when (plan) {
+        PlanState.Offline, PlanState.ServerNotReady -> true
+        is PlanState.Failed -> plan.code != null && plan.code >= 500
+        else -> false
+    }
+
     /** Whether to skip the server: the battery already holds the target. */
     fun alreadyCharged(socNow: Int, socTarget: Int): Boolean = socNow >= socTarget
 
