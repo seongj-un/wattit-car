@@ -39,6 +39,8 @@ data class PlanResponse(
     @SerialName("savings_won") val savingsWon: Int? = null,
     val reservation: Reservation? = null,
     val speech: String,
+    /** Pending saving to confirm once the car is seen charged (only with a device token). */
+    @SerialName("saving_id") val savingId: String? = null,
 )
 
 @Serializable
@@ -243,6 +245,46 @@ data class RouteChargersResponse(
     @SerialName("route_m") val routeM: Int? = null,
 )
 
+@Serializable
+data class SavingsByCause(
+    @SerialName("time_won") val timeWon: Int = 0,
+    @SerialName("payment_won") val paymentWon: Int = 0,
+)
+
+/** `GET /api/car/savings/summary?month=YYYY-MM`: confirmed savings only, months and years in KST. */
+@Serializable
+data class SavingsSummary(
+    val month: String,
+    @SerialName("month_won") val monthWon: Int,
+    @SerialName("month_count") val monthCount: Int,
+    val year: Int,
+    @SerialName("year_won") val yearWon: Int,
+    @SerialName("year_count") val yearCount: Int,
+    @SerialName("total_won") val totalWon: Int,
+    @SerialName("by_cause") val byCause: SavingsByCause = SavingsByCause(),
+    val speech: String,
+    val note: String,
+)
+
+/** `GET /api/car/departures/suggest?date=YYYY-MM-DD`. */
+@Serializable
+data class DepartureSuggestion(
+    val date: String,
+    @SerialName("suggested_depart_at") val suggestedDepartAt: String? = null,
+    /** `high` or `low`; null without a suggestion. */
+    val confidence: String? = null,
+    @SerialName("basis_count") val basisCount: Int = 0,
+    /** `weekday` or `weekend_holiday`. */
+    @SerialName("day_type") val dayType: String,
+    val speech: String,
+)
+
+@Serializable
+data class DepartureRequest(
+    @SerialName("departed_at") val departedAt: String,
+    val source: String = "observed",
+)
+
 /** Error body: FastAPI sends either a string or a list of validation errors in `detail`. */
 @Serializable
 private data class StringDetail(val detail: String)
@@ -270,6 +312,12 @@ object ApiJson {
     fun encodeRouteChargers(request: RouteChargersRequest): String = json.encodeToString(RouteChargersRequest.serializer(), request)
 
     fun parseRouteChargers(body: String): RouteChargersResponse = json.decodeFromString(RouteChargersResponse.serializer(), body)
+
+    fun parseSavings(body: String): SavingsSummary = json.decodeFromString(SavingsSummary.serializer(), body)
+
+    fun parseSuggestion(body: String): DepartureSuggestion = json.decodeFromString(DepartureSuggestion.serializer(), body)
+
+    fun encodeDeparture(request: DepartureRequest): String = json.encodeToString(DepartureRequest.serializer(), request)
 
     fun encodeLeakCheck(request: LeakCheckRequest): String = json.encodeToString(LeakCheckRequest.serializer(), request)
 
