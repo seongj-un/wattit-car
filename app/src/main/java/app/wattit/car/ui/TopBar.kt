@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +43,12 @@ data class TopChip(val label: String, val value: String)
 
 private val BarPadding = 44.dp
 
+/** The text button at the right end of the top bar ("말하기", or "끝내기" on the voice screen). */
+data class TopAction(val label: String, val onClick: () -> Unit)
+
+/** Provided by the activity so every screen's top bar carries the same action without passing it down. */
+val LocalTopAction = staticCompositionLocalOf<TopAction?> { null }
+
 /**
  * Top bar: tabs or title on the left, chips on the right. On narrow (stacked) layouts the chips get a row
  * of their own below the tabs.
@@ -48,8 +56,12 @@ private val BarPadding = 44.dp
 @Composable
 fun TopBar(nav: TopNav, chips: List<TopChip>, compact: Boolean) {
     if (compact) {
+        val action = LocalTopAction.current
         Column(Modifier.fillMaxWidth()) {
-            Nav(nav, Modifier.padding(start = 28.dp, end = 16.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Nav(nav, Modifier.padding(start = 28.dp, end = 16.dp).weight(1f))
+                action?.let { ActionButton(it, Modifier.padding(end = 12.dp)) }
+            }
             if (chips.isNotEmpty()) {
                 HorizontalLine()
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -61,11 +73,16 @@ fun TopBar(nav: TopNav, chips: List<TopChip>, compact: Boolean) {
             }
         }
     } else {
+        val action = LocalTopAction.current
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Nav(nav, Modifier.padding(start = BarPadding).weight(1f))
             chips.forEach { chip ->
                 VerticalLine()
                 Chip(chip, compact = false)
+            }
+            action?.let {
+                VerticalLine()
+                ActionButton(it, Modifier.padding(horizontal = 14.dp))
             }
         }
     }
@@ -97,6 +114,18 @@ private fun Nav(nav: TopNav, modifier: Modifier) {
             }
         }
     }
+}
+
+@Composable
+private fun ActionButton(action: TopAction, modifier: Modifier) {
+    Text(
+        action.label,
+        style = text(21, FontWeight.Bold, Palette.Navy),
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClick = action.onClick)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+    )
 }
 
 @Composable
