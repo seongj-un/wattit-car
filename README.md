@@ -61,6 +61,23 @@ Pleos Connect(Android Automotive) 차량용 전기차 충전 도우미 앱입니
   - 서버가 고른 충전소를 먼저 보여 주고, "경유지로 추가"를 누르면 내비 첫 경유지로 넣습니다(NaviHelper `addWaypoint`).
 - 내비에 넣을 때 주소는 서버가 준 충전소 주소를 쓰고, 주소가 없으면 빈 문자열과 좌표, 이름으로 요청합니다. 내비가 오류를 알리면 "내비에서 직접 검색해 주세요"와 충전소 이름을 보여 줍니다.
 
+### 절약 리포트
+
+- 확정된 절감 기록의 달·해 합계를 보여 줍니다(`GET /api/car/savings/summary`). 고른 달을 먼저 받고, 월별 막대를 그리려고 그해의 이전 달들을 한 달씩 받습니다. "이전 달", "다음 달"과 막대로 달을 옮깁니다.
+- 원인별 금액(충전 시간, 결제 방식)은 서버 `by_cause`(지금까지 전체)이고, 서버 `note`를 함께 보여 줍니다.
+- **확정:** 운전자가 마지막으로 들은 계획(충전 계획, 시동 브리핑, 집 돈이 새고 있어요)의 `saving_id`를 기억합니다. 차를 P에 둘 때 잔량을 저장하고, 다음 시동 때 잔량이 그보다 올라 있으면 그 기록 하나만 확정합니다(`POST /api/car/savings/{id}/confirm`). 404·410은 버리고, 5xx·연결 실패는 백오프로 다시 보내며, 429는 `Retry-After`를 따릅니다.
+
+### 출발 시각
+
+- 그날(KST) 처음 P에서 벗어난 시각만 출발 기록으로 보냅니다(`POST /api/car/departures`). 앱이 운전 중에 시작됐으면 보내지 않습니다. 보내지 못한 기록은 기기에 쌓아 두었다가 다음에 보내고(하루 10건까지, 90일 안), 422는 버립니다.
+- 충전 계획 화면의 "출발 시각 바꾸기"를 누르면 내일 평소 출발 시각을 서버에 묻습니다(`GET /api/car/departures/suggest`). "네"를 누르거나 10분 단위로 고른 시각으로 충전 계획을 다시 계산합니다. 서버는 이 시각을 운전자가 말한 출발로 기록합니다.
+
+### 설정
+
+- 충전 장소(집, 공공), 집 충전기 출력(7kW, 11kW), 집 전기 요금(저압 `self_low`, 고압 `self_high`), 평소 목표(70, 80, 90%)를 기기에 저장하고, 바꾸면 충전 계획을 다시 계산합니다.
+- 차에서 읽은 값(차종, 배터리 용량, 충전 후 평균 전비)과 운전자가 정하는 권한(위치, 충전 상태)의 허용 여부를 보여 줍니다.
+- "출발 기록 지우기"는 `DELETE /api/car/departures`입니다. "절약 기록 새로 시작"은 출발 기록을 지운 뒤 기기 토큰을 버려, 다음 요청부터 새 기기로 등록합니다. 둘 다 확인 창을 거칩니다.
+
 ### 숫자는 서버 계산값
 
 시각, 금액, 잔량 %, 단가는 모두 서버가 계산하거나 차량이 알려 준 값을 그대로 표시합니다. 앱은 요금을 계산하지 않습니다. 값을 읽지 못하면 기본값이나 예시 숫자를 쓰지 않고, 무엇을 읽지 못했는지와 "다시 시도" 버튼을 보여 줍니다.
@@ -113,8 +130,9 @@ Pleos 문서 [폼 팩터 테스트 가이드](https://document.pleos.ai/docs/ple
 | Pleos NaviHelper 3.0.5 `getDestinationInfo`, `getCurrentLocationInfo`, `requestTrip` | 목적지까지 남은 거리(목표 충전량), 현재 위치, 경유지와 도착 예상 잔량(경로 위 충전소) | `pleos.car.permission.NAVI_ROUTE` |
 | Pleos NaviHelper 3.0.5 `requestRoute`, `addWaypoint` | 충전소로 길 안내, 경유지 추가 | `pleos.car.permission.NAVI_ROUTE_SEARCH` |
 | Pleos FusedLocation 1.1.3 `getLastKnownLocation` | 내비 위치가 없을 때 주변 충전소 위치 | `pleos.car.permission.FUSED_LOCATION` (위험 권한, 처음 쓸 때 요청) |
+| Android Automotive `CarPropertyManager` `GEAR_SELECTION` | 그날 첫 출발(P 해제), 주차할 때 잔량 저장(절감 확정) | `android.car.permission.CAR_POWERTRAIN` |
 | Android Keystore | 기기 토큰 암호화 키 | 없음 |
-| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`), 목표 충전량(`POST /api/car/charge-target`), 돈이 새고 있어요(`POST /api/car/leak-check`), 주변 충전소(`GET /api/chargers`), 경로 위 충전소(`POST /api/car/chargers/along-route`) | `android.permission.INTERNET` |
+| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`), 목표 충전량(`POST /api/car/charge-target`), 돈이 새고 있어요(`POST /api/car/leak-check`), 주변 충전소(`GET /api/chargers`), 경로 위 충전소(`POST /api/car/chargers/along-route`), 절약 리포트와 확정(`GET /api/car/savings/summary`, `POST /api/car/savings/{id}/confirm`), 출발 기록(`POST`·`DELETE /api/car/departures`, `GET /api/car/departures/suggest`) | `android.permission.INTERNET` |
 
 Pleos Vehicle의 배터리 용량 함수(`getEvBatteryCapacity`)와 기어 함수(`Gear`)는 SDK 소스에서 `@hide`이고 폐기 예정으로 표시되어 있습니다. 그래서 SDK 주석이 안내하는 Android 표준 속성(`INFO_EV_BATTERY_CAPACITY`, `GEAR_SELECTION`)을 씁니다. 숨김 처리되었거나 폐기 예정인 Pleos API는 쓰지 않습니다.
 
