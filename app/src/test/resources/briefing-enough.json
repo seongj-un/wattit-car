@@ -1,0 +1,30 @@
+{
+ "price": {
+  "band": "middle",
+  "band_label": "중간부하",
+  "price_per_kwh": 190.4,
+  "discounted": false,
+  "next_cheaper_at": "2026-11-16T22:00:00+09:00",
+  "next_cheaper_price_per_kwh": 136.8,
+  "discount_window": null
+ },
+ "tonight": {
+  "needs_charging": false,
+  "soc_now": 72.0,
+  "low_soc": 50.0,
+  "depart_at": null,
+  "depart_basis": null,
+  "reservation": null,
+  "savings_won": null,
+  "energy_kwh": null
+ },
+ "savings": null,
+ "speech": "지금은 요금이 중간인 시간이고, 밤 10시부터 싸져요. 배터리가 72%라 오늘 밤은 충전 안 해도 돼요.",
+ "actions": [],
+ "saving_id": null,
+ "assumptions": [],
+ "unverified_tariff_items": [
+  "public_fast.base_price_per_kwh",
+  "weekend_discount_sunset"
+ ]
+}

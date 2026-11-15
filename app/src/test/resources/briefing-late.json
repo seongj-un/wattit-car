@@ -1,0 +1,32 @@
+{
+ "price": {
+  "band": "light",
+  "band_label": "경부하",
+  "price_per_kwh": 136.8,
+  "discounted": false,
+  "next_cheaper_at": null,
+  "next_cheaper_price_per_kwh": null,
+  "discount_window": null
+ },
+ "tonight": {
+  "needs_charging": true,
+  "soc_now": 20.0,
+  "low_soc": 50.0,
+  "depart_at": "2026-11-17T08:00:00+09:00",
+  "depart_basis": "default",
+  "reservation": null,
+  "savings_won": null,
+  "energy_kwh": null
+ },
+ "savings": null,
+ "speech": "지금은 요금이 싼 시간이에요. 배터리가 20%라 오늘 밤 충전하세요. 출발 전까지 채우려면 도착하자마자 충전해 주세요.",
+ "actions": [],
+ "saving_id": null,
+ "assumptions": [
+  "출발 시각 미입력: 11월 17일 오전 8시(KST) 출발로 가정"
+ ],
+ "unverified_tariff_items": [
+  "public_fast.base_price_per_kwh",
+  "weekend_discount_sunset"
+ ]
+}
