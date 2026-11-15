@@ -23,6 +23,7 @@ import app.wattit.car.car.GearReader
 import app.wattit.car.car.KeystoreTokenCipher
 import app.wattit.car.car.NoBackupTokenFile
 import app.wattit.car.car.PleosCarSource
+import app.wattit.car.car.PleosLocation
 import app.wattit.car.car.PleosNavi
 import app.wattit.car.car.PleosSpeaker
 import app.wattit.car.data.DeviceTokens
@@ -31,12 +32,19 @@ import app.wattit.car.data.WattitApi
 import app.wattit.car.domain.BriefingState
 import app.wattit.car.domain.BriefingText
 import app.wattit.car.domain.LeakState
+import app.wattit.car.domain.RouteState
 import app.wattit.car.domain.TargetState
 import app.wattit.car.ui.AppTab
 import app.wattit.car.ui.BriefingController
 import app.wattit.car.ui.BriefingEnd
 import app.wattit.car.ui.BriefingScreen
 import app.wattit.car.ui.ChargePlanScreen
+import app.wattit.car.ui.ChargersActions
+import app.wattit.car.ui.ChargersController
+import app.wattit.car.ui.ChargersScreen
+import app.wattit.car.ui.RouteActions
+import app.wattit.car.ui.RouteController
+import app.wattit.car.ui.RouteScreen
 import app.wattit.car.ui.LeakContext
 import app.wattit.car.ui.LeakController
 import app.wattit.car.ui.LeakScreen
@@ -59,12 +67,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val charging = EvChargeStateWatcher(application)
     private val navi = PleosNavi(application)
     private val gear = GearReader(application)
+    private val fused = PleosLocation(application)
+
+    /** Set by the activity once pleos.car.permission.FUSED_LOCATION is granted. */
+    @Volatile var locationAllowed = false
     private val api = WattitApi(BuildConfig.API_BASE_URL)
     private val tokens = DeviceTokens(NoBackupTokenFile(application), KeystoreTokenCipher(), api::registerDevice)
     val setupStore = PrefsSetupStore(application)
 
     /** Tabs whose screens exist; the others are added by later screens rather than shown empty. */
-    val tabs = listOf(AppTab.PLAN)
+    val tabs = listOf(AppTab.PLAN, AppTab.CHARGERS)
     private val _tab = MutableStateFlow(AppTab.PLAN)
     val tab = _tab.asStateFlow()
 
@@ -109,8 +121,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         setup = setupStore::load,
     )
 
+    /** The navigation's position first (it follows the route), else the last fused fix when allowed. */
+    private suspend fun location() = navi.currentLocation() ?: if (locationAllowed) fused.last() else null
+
+    val chargers = ChargersController(
+        scope = viewModelScope,
+        location = ::location,
+        chargersCall = api::chargers,
+        navi = navi,
+    )
+
+    val route = RouteController(
+        scope = viewModelScope,
+        car = car,
+        navi = navi,
+        fallbackLocation = { if (locationAllowed) fused.last() else null },
+        routeCall = api::routeChargers,
+    )
+
     fun select(tab: AppTab) {
-        if (tab in tabs) _tab.value = tab
+        if (tab !in tabs) return
+        if (tab != AppTab.CHARGERS) route.close()
+        _tab.value = tab
     }
 
     /** Plan to the charge-target screen's result, or back to the usual target. */
@@ -143,6 +175,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         drive.stop()
         charging.stop()
         navi.release()
+        fused.release()
         speaker.release()
         car.release()
     }
@@ -157,10 +190,37 @@ class MainActivity : ComponentActivity() {
         viewModel.leak.askNow()
     }
 
+    /** pleos.car.permission.FUSED_LOCATION is dangerous: asked the first time the driver opens the charger tab. */
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.locationAllowed = granted
+        viewModel.chargers.load(locationRefused = !granted)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (hasEnergyPermission()) viewModel.leak.watch()
-        setContent { App(viewModel, ::openAppSettings, ::chargingPressed) }
+        viewModel.locationAllowed = granted(LOCATION)
+        setContent { App(viewModel, ::openAppSettings, ::chargingPressed, ::openChargers) }
+    }
+
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** The charger tab: ask for the location once, then load either way (the navigation may know the position). */
+    private fun openChargers() {
+        viewModel.select(AppTab.CHARGERS)
+        val prefs = getSharedPreferences("permissions", MODE_PRIVATE)
+        when {
+            granted(LOCATION) -> {
+                viewModel.locationAllowed = true
+                viewModel.chargers.load(locationRefused = false)
+            }
+            prefs.getBoolean(LOCATION, false) -> viewModel.chargers.load(locationRefused = true)
+            else -> {
+                prefs.edit().putBoolean(LOCATION, true).apply()
+                askLocation.launch(LOCATION)
+            }
+        }
     }
 
     override fun onStart() {
@@ -195,11 +255,12 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val ENERGY = "android.car.permission.CAR_ENERGY"
+        const val LOCATION = "pleos.car.permission.FUSED_LOCATION"
     }
 }
 
 @Composable
-private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPressed: () -> Unit) {
+private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPressed: () -> Unit, openChargers: () -> Unit) {
     val briefing by viewModel.briefing.ui.collectAsStateWithLifecycle()
     if (briefing.state != BriefingState.Closed) {
         BriefingScreen(briefing, onShowPlan = viewModel.briefing::showPlan, onClose = viewModel.briefing::close)
@@ -220,7 +281,7 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
         return
     }
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val nav = TopNav.Tabs(viewModel.tabs, tab, viewModel::select)
+    val nav = TopNav.Tabs(viewModel.tabs, tab) { picked -> if (picked == AppTab.CHARGERS) openChargers() else viewModel.select(picked) }
     val target by viewModel.target.state.collectAsStateWithLifecycle()
     if (target != TargetState.Hidden) {
         TargetScreen(
@@ -236,7 +297,37 @@ private fun App(viewModel: AppViewModel, openSettings: () -> Unit, chargingPress
     }
     val watching by viewModel.leak.watching.collectAsStateWithLifecycle()
     when (tab) {
-        AppTab.PLAN, AppTab.CHARGERS, AppTab.SAVINGS, AppTab.SETTINGS -> ChargePlanScreen(
+        AppTab.CHARGERS -> {
+            val route by viewModel.route.ui.collectAsStateWithLifecycle()
+            val chargers by viewModel.chargers.ui.collectAsStateWithLifecycle()
+            if (route.state != RouteState.Hidden) {
+                RouteScreen(
+                    route,
+                    nav,
+                    RouteActions(
+                        onSelect = viewModel.route::select,
+                        onAdd = viewModel.route::addWaypoint,
+                        onNext = viewModel.route::next,
+                        onRetry = viewModel.route::open,
+                        onClose = viewModel.route::close,
+                    ),
+                )
+            } else {
+                ChargersScreen(
+                    chargers,
+                    nav,
+                    ChargersActions(
+                        onFilter = viewModel.chargers::setFilter,
+                        onSelect = viewModel.chargers::select,
+                        onGuide = viewModel.chargers::guide,
+                        onRoute = viewModel.route::open,
+                        onRetry = { viewModel.chargers.load() },
+                        onOpenSettings = openSettings,
+                    ),
+                )
+            }
+        }
+        AppTab.PLAN, AppTab.SAVINGS, AppTab.SETTINGS -> ChargePlanScreen(
             state = planState,
             onRetryPlan = viewModel.plan::refreshPlan,
             onRetryTariff = viewModel.plan::refreshTariff,
