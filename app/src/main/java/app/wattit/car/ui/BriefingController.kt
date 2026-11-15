@@ -5,6 +5,7 @@ import app.wattit.car.car.DriveWatcher
 import app.wattit.car.car.ReadingProgress
 import app.wattit.car.car.Speaker
 import app.wattit.car.data.BriefingRequest
+import app.wattit.car.data.ChargingSetup
 import app.wattit.car.data.HttpResult
 import app.wattit.car.domain.BriefingState
 import app.wattit.car.domain.BriefingText
@@ -43,6 +44,7 @@ class BriefingController(
     private val drive: DriveWatcher,
     private val onEnd: (BriefingEnd, BriefingState.Ready?) -> Unit,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(KST) },
+    private val setup: () -> ChargingSetup = { ChargingSetup() },
 ) {
     private val _ui = MutableStateFlow(BriefingUi())
     val ui: StateFlow<BriefingUi> = _ui.asStateFlow()
@@ -73,8 +75,9 @@ class BriefingController(
         val reading = car.read()
         val soc = reading.socPercent ?: return null
         val capacity = reading.capacityWh?.takeIf { it > 0 } ?: return null
+        val settings = setup()
         val result = briefingCall(
-            BriefingRequest(socNow = soc, batteryCapacityWh = capacity, chargerKw = PlanDefaults.CHARGER_KW, mode = PlanDefaults.MODE),
+            BriefingRequest(socNow = soc, batteryCapacityWh = capacity, chargerKw = settings.chargerKw, mode = settings.mode),
         )
         return BriefingText.parse(result, clock().withZoneSameInstant(KST).toLocalDate())
     }

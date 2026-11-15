@@ -27,6 +27,9 @@ object TariffText {
     fun wonAmount(amount: Int): String = "₩" + format("#,##0").format(amount)
 
     /** Battery capacity for the vehicle chip: 77400 Wh -> "77.4kWh". Display only. */
+    /** "7kW", "11kW", "7.4kW". */
+    fun kw(kw: Double): String = format("#,##0.#").format(kw) + "kW"
+
     fun kwh(wh: Int): String = format("#,##0.#").format(wh / 1000.0) + "kWh"
 
     /**
