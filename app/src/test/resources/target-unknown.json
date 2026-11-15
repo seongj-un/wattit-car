@@ -1,0 +1,10 @@
+{
+ "soc_target": 80,
+ "reason": "unknown",
+ "needed_soc": null,
+ "needs_charge_on_route": false,
+ "speech": "다음 이동 거리를 몰라서 평소처럼 80%를 권해요. 멀리 가시면 거리를 말씀해 주세요.",
+ "assumptions": [
+  "다음 이동 거리와 전비를 몰라 평소 기준 80%로 정했어요."
+ ]
+}

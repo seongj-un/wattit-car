@@ -1,0 +1,10 @@
+{
+ "soc_target": 80,
+ "reason": "daily",
+ "needed_soc": 10.8,
+ "needs_charge_on_route": false,
+ "speech": "평소처럼 80%까지만 채우면 충분해요. 지금 85%라 더 채우지 않아도 돼요.",
+ "assumptions": [
+  "충전 후 평균 전비 4.8km/kWh와 배터리 용량 77.4kWh로 계산했어요. 도착 여유 20%p를 더했어요."
+ ]
+}

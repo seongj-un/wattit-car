@@ -1,0 +1,10 @@
+{
+ "soc_target": 90,
+ "reason": "long_trip",
+ "needed_soc": 70.0,
+ "needs_charge_on_route": false,
+ "speech": "260킬로미터를 가시려면 90%까지 채우세요.",
+ "assumptions": [
+  "충전 후 평균 전비 4.8km/kWh와 배터리 용량 77.4kWh로 계산했어요. 도착 여유 20%p를 더했어요."
+ ]
+}

@@ -249,4 +249,30 @@ class PlanControllerTest {
         advanceUntilIdle()
         assertEquals("2026-11-16T07:00:00+09:00", requests.single().departAt)
     }
+
+    @Test
+    fun aChosenTargetIsSentUntilTheUsualOneIsAskedFor() = runTest {
+        val requests = mutableListOf<PlanRequest>()
+        val controller = PlanController(
+            scope = this,
+            car = FakeCar(CarReading(socPercent = 85, capacityWh = 77400, model = null)),
+            planCall = { requests += it; HttpResult.Ok(body) },
+            timelineCall = { _, _ -> HttpResult.Ok(timeline) },
+            speaker = FakeSpeaker(),
+            clock = { now },
+            setup = { app.wattit.car.data.ChargingSetup(socTarget = 80, chargerKw = 11.0, mode = "self_high") },
+        )
+        controller.refreshPlan()
+        advanceUntilIdle()
+        // 85% is above the usual 80%: no request.
+        assertTrue(requests.isEmpty())
+        controller.useTarget(90)
+        advanceUntilIdle()
+        assertEquals(90, requests.single().socTarget)
+        assertEquals(11.0, requests.single().chargerKw, 0.0)
+        assertEquals("self_high", requests.single().mode)
+        controller.useTarget(null)
+        advanceUntilIdle()
+        assertEquals(PlanState.NotNeeded(85, 80), controller.state.value.plan)
+    }
 }

@@ -111,6 +111,53 @@ data class BriefingResponse(
     @SerialName("saving_id") val savingId: String? = null,
 )
 
+/** `POST /api/car/leak-check` request. Home uses the charger and mode; public needs payment and speed. */
+@Serializable
+data class LeakCheckRequest(
+    val place: String,
+    @SerialName("soc_now") val socNow: Int,
+    @SerialName("battery_capacity_wh") val batteryCapacityWh: Int,
+    @SerialName("soc_target") val socTarget: Int,
+    @SerialName("charger_kw") val chargerKw: Double? = null,
+    val mode: String? = null,
+    val payment: String? = null,
+    @SerialName("charger_speed") val chargerSpeed: String? = null,
+)
+
+@Serializable
+data class LeakCheckResponse(
+    val leaking: Boolean,
+    @SerialName("leak_won") val leakWon: Int,
+    /** `time` (home) or `payment` (public); null when not leaking. */
+    val cause: String? = null,
+    @SerialName("energy_kwh") val energyKwh: Double,
+    val plan: ChargePlan? = null,
+    val reservation: Reservation? = null,
+    @SerialName("unit_price_now") val unitPriceNow: Double? = null,
+    @SerialName("unit_price_member") val unitPriceMember: Double? = null,
+    val speech: String,
+    @SerialName("saving_id") val savingId: String? = null,
+)
+
+/** `POST /api/car/charge-target` request; unknown values are left out. */
+@Serializable
+data class ChargeTargetRequest(
+    @SerialName("battery_capacity_wh") val batteryCapacityWh: Int,
+    @SerialName("efficiency_km_per_kwh") val efficiencyKmPerKwh: Double? = null,
+    @SerialName("next_trip_km") val nextTripKm: Double? = null,
+    @SerialName("soc_now") val socNow: Int? = null,
+)
+
+@Serializable
+data class ChargeTargetResponse(
+    @SerialName("soc_target") val socTarget: Int,
+    /** `unknown`, `daily`, `long_trip` or `insufficient`. */
+    val reason: String,
+    @SerialName("needed_soc") val neededSoc: Double? = null,
+    @SerialName("needs_charge_on_route") val needsChargeOnRoute: Boolean = false,
+    val speech: String,
+)
+
 /** Error body: FastAPI sends either a string or a list of validation errors in `detail`. */
 @Serializable
 private data class StringDetail(val detail: String)
@@ -132,6 +179,14 @@ object ApiJson {
     fun encodeBriefingRequest(request: BriefingRequest): String = json.encodeToString(BriefingRequest.serializer(), request)
 
     fun parseBriefing(body: String): BriefingResponse = json.decodeFromString(BriefingResponse.serializer(), body)
+
+    fun encodeLeakCheck(request: LeakCheckRequest): String = json.encodeToString(LeakCheckRequest.serializer(), request)
+
+    fun parseLeakCheck(body: String): LeakCheckResponse = json.decodeFromString(LeakCheckResponse.serializer(), body)
+
+    fun encodeChargeTarget(request: ChargeTargetRequest): String = json.encodeToString(ChargeTargetRequest.serializer(), request)
+
+    fun parseChargeTarget(body: String): ChargeTargetResponse = json.decodeFromString(ChargeTargetResponse.serializer(), body)
 
     /** The server's Korean message when `detail` is a string, otherwise null. */
     fun stringDetail(body: String): String? =

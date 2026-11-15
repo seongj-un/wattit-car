@@ -32,6 +32,23 @@ Pleos Connect(Android Automotive) 차량용 전기차 충전 도우미 앱입니
 - 브리핑이 없었을 때만, 계획을 처음 받으면 서버가 만든 안내 문장을 Pleos TextToSpeech로 한 번 읽어 줍니다.
 - 출발 시각은 다음 오전 8시를 기준으로 계산하고, 화면에 "내일 오전 8시 출발 기준"처럼 표시합니다.
 
+### 목표 충전량
+
+- "목표 충전량 정하기"를 누르면 다음 이동에 맞는 목표를 서버에 묻습니다(`POST /api/car/charge-target`).
+- 전비는 차량의 충전 후 평균 전비(Pleos `getSinceChargeEvEfficiency`)를 쓰고, 0.5~20km/kWh 밖이면 보내지 않습니다.
+- 거리는 내비 목적지까지 남은 거리(NaviHelper `getDestinationInfo`)를 쓰고, 경로가 없으면 운전자가 고릅니다(모름, 50~500km).
+- 잔량은 기어가 P일 때만 보냅니다.
+- "N%로 충전 계획 다시 계산"을 누르면 그 목표로 충전 계획을 다시 받습니다. "평소대로"를 누르면 평소 목표로 돌아갑니다.
+
+### 돈이 새고 있어요
+
+- 충전 중일 때 지금 충전 방식으로 새는 돈을 서버에 묻습니다(`POST /api/car/leak-check`).
+- 집·회사에서는 시간대 때문에 새는 돈과 예약 충전 구간, 시간대별 요금 그래프를 보여 줍니다.
+- 공공 충전기에서는 결제 방식(회원가, 로밍가, 비회원가)과 충전기(완속, 급속)를 운전자에게 묻고, 회원가와의 차이를 보여 줍니다.
+- 충전 상태는 Android 표준 `EV_CHARGE_STATE`로 압니다. 이 권한(`android.car.permission.CAR_ENERGY`)은 위험 권한이라, 운전자가 "충전 중이에요"를 처음 누를 때 묻습니다.
+  - 허용하면 다음부터는 충전이 시작될 때 자동으로 확인합니다. 이때는 돈이 샐 때만 화면을 띄웁니다.
+  - 거부하거나 차가 이 값을 주지 않으면 "충전 중이에요" 버튼이 남고, 누를 때마다 결과를 보여 줍니다.
+
 ### 숫자는 서버 계산값
 
 시각, 금액, 잔량 %, 단가는 모두 서버가 계산하거나 차량이 알려 준 값을 그대로 표시합니다. 앱은 요금을 계산하지 않습니다. 값을 읽지 못하면 기본값이나 예시 숫자를 쓰지 않고, 무엇을 읽지 못했는지와 "다시 시도" 버튼을 보여 줍니다.
@@ -79,8 +96,11 @@ Pleos 문서 [폼 팩터 테스트 가이드](https://document.pleos.ai/docs/ple
 | Android Automotive `CarPropertyManager` `INFO_MODEL` | 차량 칩에 표시할 차종 이름 | `android.car.permission.CAR_INFO` |
 | Android Automotive `CarPropertyManager` `GEAR_SELECTION` | 운전 시작(P 해제) 뒤 시동 브리핑 닫기 | `android.car.permission.CAR_POWERTRAIN` |
 | Pleos TextToSpeech 3.3.1 (`Mode.ON_DEVICE`) | 브리핑과 계획 안내 문장 읽기. 앱 등록이 필요 없는 온디바이스 모드 | 없음 |
+| Pleos Vehicle `EvBattery.getSinceChargeEvEfficiency` | 충전 후 평균 전비(km/kWh) | `pleos.car.permission.CAR_ENERGY` |
+| Android Automotive `CarPropertyManager` `EV_CHARGE_STATE` | 충전 시작 감지(돈이 새고 있어요) | `android.car.permission.CAR_ENERGY` (위험 권한, 처음 쓸 때 요청) |
+| Pleos NaviHelper 3.0.5 `getDestinationInfo` | 목적지까지 남은 거리(목표 충전량) | `pleos.car.permission.NAVI_ROUTE` |
 | Android Keystore | 기기 토큰 암호화 키 | 없음 |
-| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`) | `android.permission.INTERNET` |
+| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`), 목표 충전량(`POST /api/car/charge-target`), 돈이 새고 있어요(`POST /api/car/leak-check`) | `android.permission.INTERNET` |
 
 Pleos Vehicle의 배터리 용량 함수(`getEvBatteryCapacity`)와 기어 함수(`Gear`)는 SDK 소스에서 `@hide`이고 폐기 예정으로 표시되어 있습니다. 그래서 SDK 주석이 안내하는 Android 표준 속성(`INFO_EV_BATTERY_CAPACITY`, `GEAR_SELECTION`)을 씁니다. 숨김 처리되었거나 폐기 예정인 Pleos API는 쓰지 않습니다.
 

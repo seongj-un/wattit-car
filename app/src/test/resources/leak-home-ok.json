@@ -1,0 +1,18 @@
+{
+ "leaking": false,
+ "leak_won": 0,
+ "cause": null,
+ "energy_kwh": 37.152,
+ "plan": null,
+ "reservation": null,
+ "unit_price_now": null,
+ "unit_price_member": null,
+ "speech": "지금 충전해도 괜찮아요.",
+ "assumptions": [
+  "충전 출력 일정",
+  "연속 충전",
+  "기본요금 제외, kWh당 요금만 계산",
+  "출발 시각 미입력: 11월 17일 오전 8시(KST) 출발로 가정"
+ ],
+ "saving_id": null
+}

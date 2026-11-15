@@ -3,6 +3,7 @@ package app.wattit.car.ui
 import app.wattit.car.car.CarReading
 import app.wattit.car.car.CarSource
 import app.wattit.car.car.Speaker
+import app.wattit.car.data.ChargingSetup
 import app.wattit.car.data.HttpResult
 import app.wattit.car.data.PlanRequest
 import app.wattit.car.domain.Departure
@@ -22,12 +23,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
-/** Screen-wide inputs that are fixed for the first version (shown in the top chips). */
-object PlanDefaults {
-    const val SOC_TARGET = 80
-    const val CHARGER_KW = 7.0
-    const val MODE = "self_low"
-}
 
 data class ScreenState(
     val car: CarReading? = null,
@@ -55,6 +50,8 @@ class PlanController(
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(KST) },
     private val backoff: RetryBackoff = RetryBackoff(),
     speakFirstPlan: Boolean = true,
+    /** The driver's settings (target, charger, tariff), read on every request. */
+    private val setup: () -> ChargingSetup = { ChargingSetup() },
 ) {
     private val _state = MutableStateFlow(ScreenState())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
@@ -63,6 +60,7 @@ class PlanController(
     private var spoken = false
     private var visible = false
     private var departOverride: ZonedDateTime? = null
+    private var targetOverride: Int? = null
     private var planJob: Job? = null
     private var tariffJob: Job? = null
     private var retryJob: Job? = null
@@ -77,6 +75,12 @@ class PlanController(
     /** Use this departure (for example the one the ignition briefing assumed) instead of the next 08:00. */
     fun useDeparture(at: ZonedDateTime) {
         departOverride = at
+        refreshPlan()
+    }
+
+    /** Plan to [target] % this time (from the charge-target screen); null goes back to the usual target. */
+    fun useTarget(target: Int?) {
+        targetOverride = target
         refreshPlan()
     }
 
@@ -103,24 +107,26 @@ class PlanController(
             _state.value = _state.value.copy(car = reading)
             val soc = reading.socPercent
             val capacity = reading.capacityWh
+            val settings = setup()
+            val target = targetOverride ?: settings.socTarget
             val plan = when {
                 soc == null -> PlanState.VehicleUnavailable
-                PlanResults.alreadyCharged(soc, PlanDefaults.SOC_TARGET) -> PlanState.NotNeeded(soc, PlanDefaults.SOC_TARGET)
+                PlanResults.alreadyCharged(soc, target) -> PlanState.NotNeeded(soc, target)
                 capacity == null || capacity <= 0 -> PlanState.CapacityUnknown
                 else -> PlanResults.planState(
                     planCall(
                         PlanRequest(
                             socNow = soc,
                             batteryCapacityWh = capacity,
-                            socTarget = PlanDefaults.SOC_TARGET,
-                            chargerKw = PlanDefaults.CHARGER_KW,
+                            socTarget = target,
+                            chargerKw = settings.chargerKw,
                             plugInAt = Departure.iso(now),
                             departAt = Departure.iso(depart),
-                            mode = PlanDefaults.MODE,
+                            mode = settings.mode,
                         ),
                     ),
                     socNow = soc,
-                    socTarget = PlanDefaults.SOC_TARGET,
+                    socTarget = target,
                 )
             }
             _state.value = _state.value.copy(plan = plan)
@@ -135,7 +141,8 @@ class PlanController(
             _state.value = _state.value.copy(tariff = TariffState.Loading)
             val today = clock().withZoneSameInstant(KST).toLocalDate()
             val days = listOf(today, today.plusDays(1))
-            val results = days.map { day -> async { timelineCall(day.toString(), PlanDefaults.MODE) } }.awaitAll()
+            val mode = setup().mode
+            val results = days.map { day -> async { timelineCall(day.toString(), mode) } }.awaitAll()
             _state.value = _state.value.copy(tariff = PlanResults.tariffState(results))
             settled()
         }

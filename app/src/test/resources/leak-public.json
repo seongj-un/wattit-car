@@ -1,0 +1,18 @@
+{
+ "leaking": true,
+ "leak_won": 4027,
+ "cause": "payment",
+ "energy_kwh": 37.152,
+ "plan": null,
+ "reservation": null,
+ "unit_price_now": 466.5,
+ "unit_price_member": 358.1,
+ "speech": "비회원가로 충전하고 있어서 돈이 새고 있어요. 이번 충전(약 37kWh)은 회원가보다 약 4,027원 더 나와요. 이 충전소 사업자 회원으로 결제하면 아낄 수 있어요. 사업자 평균 기준 추정이에요.",
+ "assumptions": [
+  "한국소비자원 2025-12-17 발표 20개 사업자 평균 단가 기준 추정",
+  "이 충전소 사업자의 실제 요금과 다를 수 있음",
+  "기본요금 제외, kWh당 요금만 계산",
+  "급속 평균 단가는 소비자원 원문과 아직 대조하지 못한 값"
+ ],
+ "saving_id": null
+}
