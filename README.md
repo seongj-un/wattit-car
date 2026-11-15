@@ -49,6 +49,18 @@ Pleos Connect(Android Automotive) 차량용 전기차 충전 도우미 앱입니
   - 허용하면 다음부터는 충전이 시작될 때 자동으로 확인합니다. 이때는 돈이 샐 때만 화면을 띄웁니다.
   - 거부하거나 차가 이 값을 주지 않으면 "충전 중이에요" 버튼이 남고, 누를 때마다 결과를 보여 줍니다.
 
+### 충전소
+
+- **주변 충전소:** "충전소" 탭에서 차 주변 10km의 충전소를 가까운 순으로 보여 줍니다(`GET /api/chargers`).
+  - 기본은 "지금 빈 곳만"(`available_only=true`)과 "50kW 이상"(`min_kw=50`)이고, "전부"와 "완속 포함"으로 넓힐 수 있습니다.
+  - 위치는 내비 현재 위치를 먼저 쓰고, 없으면 Pleos FusedLocation의 마지막 위치를 씁니다. 위치 권한은 충전소 탭을 처음 열 때 묻습니다. 거부했고 내비 위치도 없으면 "권한 확인" 안내를 보여 줍니다.
+  - 빈 충전기 수와 최고 출력은 서버가 준 그 충전소의 충전기 목록에서 그대로 셉니다. 상태가 60분 넘게 오래된 충전소는 "확인 안 됨"으로 둡니다.
+  - "길 안내"를 누르면 내비에 그 충전소로 길 안내를 요청합니다(NaviHelper `requestRoute`).
+- **경로 위 충전소:** "경로 위 보기"를 누르면 내비 목적지까지 가는 길의 빈 급속충전기를 찾습니다(`POST /api/car/chargers/along-route`).
+  - 보내는 값: 현재 위치, 목적지, 경유지(`RoutePointType.WAYPOINT`만, 최대 50개), 도착 예상 잔량(`TripInfo.estimatedSocAtDest`), 남은 거리, 전비, 배터리 용량
+  - 서버가 고른 충전소를 먼저 보여 주고, "경유지로 추가"를 누르면 내비 첫 경유지로 넣습니다(NaviHelper `addWaypoint`).
+- 내비에 넣을 때 주소는 서버가 준 충전소 주소를 쓰고, 주소가 없으면 빈 문자열과 좌표, 이름으로 요청합니다. 내비가 오류를 알리면 "내비에서 직접 검색해 주세요"와 충전소 이름을 보여 줍니다.
+
 ### 숫자는 서버 계산값
 
 시각, 금액, 잔량 %, 단가는 모두 서버가 계산하거나 차량이 알려 준 값을 그대로 표시합니다. 앱은 요금을 계산하지 않습니다. 값을 읽지 못하면 기본값이나 예시 숫자를 쓰지 않고, 무엇을 읽지 못했는지와 "다시 시도" 버튼을 보여 줍니다.
@@ -98,9 +110,11 @@ Pleos 문서 [폼 팩터 테스트 가이드](https://document.pleos.ai/docs/ple
 | Pleos TextToSpeech 3.3.1 (`Mode.ON_DEVICE`) | 브리핑과 계획 안내 문장 읽기. 앱 등록이 필요 없는 온디바이스 모드 | 없음 |
 | Pleos Vehicle `EvBattery.getSinceChargeEvEfficiency` | 충전 후 평균 전비(km/kWh) | `pleos.car.permission.CAR_ENERGY` |
 | Android Automotive `CarPropertyManager` `EV_CHARGE_STATE` | 충전 시작 감지(돈이 새고 있어요) | `android.car.permission.CAR_ENERGY` (위험 권한, 처음 쓸 때 요청) |
-| Pleos NaviHelper 3.0.5 `getDestinationInfo` | 목적지까지 남은 거리(목표 충전량) | `pleos.car.permission.NAVI_ROUTE` |
+| Pleos NaviHelper 3.0.5 `getDestinationInfo`, `getCurrentLocationInfo`, `requestTrip` | 목적지까지 남은 거리(목표 충전량), 현재 위치, 경유지와 도착 예상 잔량(경로 위 충전소) | `pleos.car.permission.NAVI_ROUTE` |
+| Pleos NaviHelper 3.0.5 `requestRoute`, `addWaypoint` | 충전소로 길 안내, 경유지 추가 | `pleos.car.permission.NAVI_ROUTE_SEARCH` |
+| Pleos FusedLocation 1.1.3 `getLastKnownLocation` | 내비 위치가 없을 때 주변 충전소 위치 | `pleos.car.permission.FUSED_LOCATION` (위험 권한, 처음 쓸 때 요청) |
 | Android Keystore | 기기 토큰 암호화 키 | 없음 |
-| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`), 목표 충전량(`POST /api/car/charge-target`), 돈이 새고 있어요(`POST /api/car/leak-check`) | `android.permission.INTERNET` |
+| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`), 목표 충전량(`POST /api/car/charge-target`), 돈이 새고 있어요(`POST /api/car/leak-check`), 주변 충전소(`GET /api/chargers`), 경로 위 충전소(`POST /api/car/chargers/along-route`) | `android.permission.INTERNET` |
 
 Pleos Vehicle의 배터리 용량 함수(`getEvBatteryCapacity`)와 기어 함수(`Gear`)는 SDK 소스에서 `@hide`이고 폐기 예정으로 표시되어 있습니다. 그래서 SDK 주석이 안내하는 Android 표준 속성(`INFO_EV_BATTERY_CAPACITY`, `GEAR_SELECTION`)을 씁니다. 숨김 처리되었거나 폐기 예정인 Pleos API는 쓰지 않습니다.
 
