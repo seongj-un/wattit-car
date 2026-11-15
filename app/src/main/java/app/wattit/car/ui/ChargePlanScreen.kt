@@ -67,6 +67,7 @@ fun ChargePlanScreen(
     onRetryPlan: () -> Unit,
     onRetryTariff: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    nav: TopNav = TopNav.Title(AppTab.PLAN.label),
 ) {
     Box(
         Modifier
@@ -86,7 +87,7 @@ fun ChargePlanScreen(
             val footer = tariffFooter(state)
             val reservation = reservationOf(state.plan)
             Column(Modifier.fillMaxSize()) {
-                TopBar(state, compact = !wide)
+                TopBar(nav, planChips(state), compact = !wide)
                 HorizontalLine()
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
@@ -109,40 +110,12 @@ fun ChargePlanScreen(
 /** Type sizes that follow the plan panel's width. */
 private data class PlanTextSizes(val headline: TextUnit, val big: TextUnit)
 
-@Composable
-private fun TopBar(state: ScreenState, compact: Boolean) {
-    val chips = listOf(
-        "배터리" to batteryText(state),
-        "차량" to vehicleText(state),
-        "환경" to "자가 완속 7kW",
-        "요금" to tariffText(state.tariff),
-    )
-    if (compact) {
-        Column(Modifier.fillMaxWidth()) {
-            Title(Modifier.padding(start = 28.dp, top = 20.dp, bottom = 16.dp))
-            HorizontalLine()
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                chips.forEachIndexed { i, (label, value) ->
-                    if (i > 0) VerticalLine()
-                    Chip(label, value, compact = true, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            Title(Modifier.padding(start = PanelPadding).weight(1f))
-            chips.forEach { (label, value) ->
-                VerticalLine()
-                Chip(label, value, compact = false)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Title(modifier: Modifier) {
-    Text("충전 계획", style = text(24, FontWeight.Bold), modifier = modifier.semantics { heading() })
-}
+private fun planChips(state: ScreenState) = listOf(
+    TopChip("배터리", batteryText(state)),
+    TopChip("차량", vehicleText(state)),
+    TopChip("환경", "자가 완속 7kW"),
+    TopChip("요금", tariffText(state.tariff)),
+)
 
 private fun batteryText(state: ScreenState): String {
     val car = state.car ?: return "확인 중"
@@ -159,22 +132,6 @@ private fun tariffText(tariff: TariffState): String = when (tariff) {
     is TariffState.Ready -> "${TariffText.seasonName(tariff.days.first().season)} TOU"
     TariffState.Loading -> "확인 중"
     TariffState.Failed -> "확인 못 함"
-}
-
-@Composable
-private fun Chip(label: String, value: String, compact: Boolean, modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(horizontal = if (compact) 16.dp else 30.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(label, style = text(14, FontWeight.Medium, Palette.Faint))
-        Text(
-            value,
-            style = text(if (compact) 18 else 21, FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @Composable

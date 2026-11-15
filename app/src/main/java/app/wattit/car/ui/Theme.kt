@@ -14,6 +14,8 @@ object Palette {
     val Ink = Color(0xFF111418)
     val Muted = Color(0xFF5F676C)
     val Faint = Color(0xFF8C9498)
+    /** Tabs that are not selected (the mock's --faint): darker than [Faint] so the labels stay readable. */
+    val TabIdle = Color(0xFF6A7277)
     val Navy = Color(0xFF14295A)
     val Teal = Color(0xFF3E8A9A)
     /** Teal for text: #3E8A9A is too light for text on the canvas. */
