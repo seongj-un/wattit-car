@@ -1,0 +1,46 @@
+{
+ "price": {
+  "band": "peak",
+  "band_label": "최대부하",
+  "price_per_kwh": 260.9,
+  "discounted": false,
+  "next_cheaper_at": "2026-11-16T19:00:00+09:00",
+  "next_cheaper_price_per_kwh": 190.4,
+  "discount_window": null
+ },
+ "tonight": {
+  "needs_charging": true,
+  "soc_now": 32.0,
+  "low_soc": 50.0,
+  "depart_at": "2026-11-17T08:00:00+09:00",
+  "depart_basis": "default",
+  "reservation": {
+   "start_at": "2026-11-16T22:00:00+09:00",
+   "end_at": "2026-11-17T03:19:00+09:00",
+   "start_hhmm": "22:00",
+   "end_hhmm": "03:19"
+  },
+  "savings_won": 1995,
+  "energy_kwh": 37.152
+ },
+ "savings": null,
+ "speech": "지금은 요금이 비싼 시간이고, 저녁 7시부터 싸져요. 배터리가 32%라 오늘 밤 충전하세요. 내일 오전 8시 출발 기준으로 밤 10시부터 새벽 3시 19분까지 예약하면 약 1,995원 아껴요.",
+ "actions": [
+  {
+   "type": "set_reservation",
+   "start_hhmm": "22:00",
+   "end_hhmm": "03:19"
+  }
+ ],
+ "saving_id": null,
+ "assumptions": [
+  "출발 시각 미입력: 11월 17일 오전 8시(KST) 출발로 가정",
+  "충전 출력 일정",
+  "연속 충전",
+  "기본요금 제외, kWh당 요금만 계산"
+ ],
+ "unverified_tariff_items": [
+  "public_fast.base_price_per_kwh",
+  "weekend_discount_sunset"
+ ]
+}

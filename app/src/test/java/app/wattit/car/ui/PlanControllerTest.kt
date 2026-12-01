@@ -7,7 +7,9 @@ import app.wattit.car.data.HttpResult
 import app.wattit.car.data.PlanRequest
 import app.wattit.car.domain.PlanState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -151,5 +153,100 @@ class PlanControllerTest {
         advanceUntilIdle()
         assertEquals(PlanState.ServerNotReady, controller.state.value.plan)
         assertTrue(speaker.said.isEmpty())
+    }
+
+    private fun retryController(scope: kotlinx.coroutines.CoroutineScope, answers: ArrayDeque<HttpResult>, calls: MutableList<Long>) =
+        PlanController(
+            scope = scope,
+            car = FakeCar(CarReading(socPercent = 32, capacityWh = 77400, model = null)),
+            planCall = { calls += (scope as kotlinx.coroutines.test.TestScope).testScheduler.currentTime; answers.removeFirst() },
+            timelineCall = { _, _ -> HttpResult.Ok(timeline) },
+            speaker = FakeSpeaker(),
+            clock = { now },
+            backoff = app.wattit.car.domain.RetryBackoff { it },
+        )
+
+    private val timeline = "{\"day\": \"2026-11-15\", \"season\": \"winter\", \"hours\": [" +
+        (0..23).joinToString(",") { "{\"hour\": $it, \"band\": \"light\", \"price_per_kwh\": 100.0}" } + "]}"
+
+    @Test
+    fun offlineRetriesWithBackoffWhileShownAndStopsWhenHidden() = runTest {
+        val calls = mutableListOf<Long>()
+        val answers = ArrayDeque(List(10) { HttpResult.Failed(java.io.IOException()) as HttpResult })
+        val controller = retryController(this, answers, calls)
+        controller.setVisible(true)
+        controller.refreshPlan()
+        runCurrent()
+        assertEquals(PlanState.Offline, controller.state.value.plan)
+        advanceTimeBy(30_001)
+        advanceTimeBy(60_001)
+        assertEquals(listOf(0L, 30_000L, 90_000L), calls)
+        controller.setVisible(false)
+        advanceTimeBy(3_600_000)
+        assertEquals(3, calls.size)
+        // Shown again: the next try waits the next step (120 s ceiling here), not 30 s again.
+        controller.setVisible(true)
+        advanceTimeBy(119_999)
+        assertEquals(3, calls.size)
+        advanceTimeBy(2)
+        assertEquals(4, calls.size)
+        controller.setVisible(false)
+    }
+
+    @Test
+    fun serverErrorRetriesButARefusalDoesNot() = runTest {
+        val calls = mutableListOf<Long>()
+        val answers = ArrayDeque<HttpResult>(
+            listOf(
+                HttpResult.Status(502, ""),
+                HttpResult.Status(422, "{\"detail\": \"출발까지 시간이 부족해요.\"}"),
+            ),
+        )
+        val controller = retryController(this, answers, calls)
+        controller.setVisible(true)
+        controller.refreshPlan()
+        runCurrent()
+        assertEquals(PlanState.Failed(502), controller.state.value.plan)
+        advanceTimeBy(30_001)
+        assertEquals(PlanState.Refused("출발까지 시간이 부족해요."), controller.state.value.plan)
+        advanceTimeBy(3_600_000)
+        assertEquals(2, calls.size)
+        controller.setVisible(false)
+    }
+
+    @Test
+    fun speechWaitsUntilAskedWhenTheFirstPlanIsNotToBeSpoken() = runTest {
+        val speaker = FakeSpeaker()
+        val controller = PlanController(
+            scope = this,
+            car = FakeCar(CarReading(socPercent = 32, capacityWh = 77400, model = null)),
+            planCall = { HttpResult.Ok(body) },
+            timelineCall = { _, _ -> HttpResult.Ok(timeline) },
+            speaker = speaker,
+            clock = { now },
+            speakFirstPlan = false,
+        )
+        controller.refreshPlan()
+        advanceUntilIdle()
+        assertTrue(speaker.said.isEmpty())
+        controller.requestSpeech()
+        controller.requestSpeech()
+        assertEquals(1, speaker.said.size)
+    }
+
+    @Test
+    fun aGivenDepartureIsSentInsteadOfTheNext8am() = runTest {
+        val requests = mutableListOf<PlanRequest>()
+        val controller = PlanController(
+            scope = this,
+            car = FakeCar(CarReading(socPercent = 32, capacityWh = 77400, model = null)),
+            planCall = { requests += it; HttpResult.Ok(body) },
+            timelineCall = { _, _ -> HttpResult.Ok(timeline) },
+            speaker = FakeSpeaker(),
+            clock = { now },
+        )
+        controller.useDeparture(ZonedDateTime.parse("2026-11-16T07:00:00+09:00"))
+        advanceUntilIdle()
+        assertEquals("2026-11-16T07:00:00+09:00", requests.single().departAt)
     }
 }

@@ -9,11 +9,13 @@ import app.wattit.car.domain.Departure
 import app.wattit.car.domain.KST
 import app.wattit.car.domain.PlanResults
 import app.wattit.car.domain.PlanState
+import app.wattit.car.domain.RetryBackoff
 import app.wattit.car.domain.TariffState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +41,10 @@ data class ScreenState(
 
 /**
  * Reads the car, asks the server for the plan and the two days of hourly prices, and speaks the
- * server's sentence once, the first time a plan arrives.
+ * server's sentence once when asked to ([speakFirstPlan] or [requestSpeech]).
+ *
+ * When the server cannot be reached (offline, 5xx, not deployed yet) it tries again on its own, but only
+ * while the screen is shown ([setVisible]), with the guide's backoff (30 s doubling to 30 min, full jitter).
  */
 class PlanController(
     private val scope: CoroutineScope,
@@ -48,24 +53,50 @@ class PlanController(
     private val timelineCall: suspend (day: String, mode: String) -> HttpResult,
     private val speaker: Speaker,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(KST) },
+    private val backoff: RetryBackoff = RetryBackoff(),
+    speakFirstPlan: Boolean = true,
 ) {
     private val _state = MutableStateFlow(ScreenState())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
 
+    private var wantSpeech = speakFirstPlan
     private var spoken = false
+    private var visible = false
+    private var departOverride: ZonedDateTime? = null
     private var planJob: Job? = null
     private var tariffJob: Job? = null
+    private var retryJob: Job? = null
+    /** The wait chosen after the last failure; showing the screen again starts this wait over. */
+    private var retryDelayMs: Long? = null
 
     fun start() {
         refreshPlan()
         refreshTariff()
     }
 
+    /** Use this departure (for example the one the ignition briefing assumed) instead of the next 08:00. */
+    fun useDeparture(at: ZonedDateTime) {
+        departOverride = at
+        refreshPlan()
+    }
+
+    /** Speak the plan's sentence once: now if a plan is shown, else when the first one arrives. */
+    fun requestSpeech() {
+        wantSpeech = true
+        speakIfWanted(_state.value.plan)
+    }
+
+    /** Automatic retries run only while the screen is shown; hiding it stops them. */
+    fun setVisible(shown: Boolean) {
+        visible = shown
+        if (shown) scheduleRetry() else cancelRetry()
+    }
+
     fun refreshPlan() {
         planJob?.cancel()
         planJob = scope.launch {
             val now = clock().withZoneSameInstant(KST)
-            val depart = Departure.next(now)
+            val depart = departOverride?.takeIf { it.isAfter(now) } ?: Departure.next(now)
             _state.value = _state.value.copy(plan = PlanState.Loading, departAt = depart, today = now.toLocalDate(), now = now)
 
             val reading = car.read()
@@ -93,10 +124,8 @@ class PlanController(
                 )
             }
             _state.value = _state.value.copy(plan = plan)
-            if (plan is PlanState.Ready && !spoken) {
-                spoken = true
-                speaker.speak(plan.response.speech)
-            }
+            speakIfWanted(plan)
+            settled()
         }
     }
 
@@ -108,6 +137,52 @@ class PlanController(
             val days = listOf(today, today.plusDays(1))
             val results = days.map { day -> async { timelineCall(day.toString(), PlanDefaults.MODE) } }.awaitAll()
             _state.value = _state.value.copy(tariff = PlanResults.tariffState(results))
+            settled()
         }
+    }
+
+    private fun speakIfWanted(plan: PlanState) {
+        if (wantSpeech && !spoken && plan is PlanState.Ready) {
+            spoken = true
+            speaker.speak(plan.response.speech)
+        }
+    }
+
+    /** After a request finished: start over on success, or plan the next automatic try. */
+    private fun settled() {
+        val current = _state.value
+        val planRetry = PlanResults.retryable(current.plan)
+        val tariffRetry = current.tariff == TariffState.Failed
+        if (!planRetry && !tariffRetry) {
+            if (current.plan !is PlanState.Loading && current.tariff !is TariffState.Loading) backoff.reset()
+            retryDelayMs = null
+            cancelRetry()
+            return
+        }
+        if (retryJob?.isActive == true) return
+        retryDelayMs = backoff.nextDelayMs()
+        scheduleRetry()
+    }
+
+    private fun scheduleRetry() {
+        if (!visible || retryJob?.isActive == true) return
+        val current = _state.value
+        val planRetry = PlanResults.retryable(current.plan)
+        val tariffRetry = current.tariff == TariffState.Failed
+        val wait = retryDelayMs
+        if ((!planRetry && !tariffRetry) || wait == null) return
+        retryJob = scope.launch {
+            delay(wait)
+            retryJob = null
+            if (!visible) return@launch
+            val now = _state.value
+            if (PlanResults.retryable(now.plan)) refreshPlan()
+            if (now.tariff == TariffState.Failed) refreshTariff()
+        }
+    }
+
+    private fun cancelRetry() {
+        retryJob?.cancel()
+        retryJob = null
     }
 }

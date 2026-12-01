@@ -11,6 +11,15 @@ Pleos Connect(Android Automotive) 차량용 전기차 충전 도우미 앱입니
 
 ## 기능
 
+### 시동 브리핑
+
+- 앱이 시작되면(시동 ON) 한 번, 차량 잔량과 용량으로 서버에 브리핑을 요청합니다(`POST /api/car/briefing`).
+- 왼쪽에는 오늘 밤 예약 구간, 지금 요금과 싸지는 시각, 예약하면 아끼는 금액을 보여 줍니다.
+- 오른쪽에는 서버가 만든 안내 문장을 한 문장씩 읽어 주고, 읽고 있는 문장을 진하게 표시합니다.
+- "예약 값 보기"를 누르면 브리핑이 가정한 출발 시각으로 충전 계획 화면을 엽니다. "닫기"를 누르면 읽기를 멈춥니다.
+- 기어가 P에서 다른 단으로 바뀌면 10초 뒤 화면을 닫습니다(읽기는 이어집니다). 기어를 읽을 수 없으면 자동으로 닫지 않고, "운전을 시작하면 10초 뒤 닫혀요" 문구도 보이지 않습니다.
+- 차량 값을 읽지 못했거나 서버가 20초 안에 답하지 않으면 브리핑 없이 충전 계획 화면으로 넘어갑니다.
+
 ### 충전 계획 화면
 
 - 차량에서 배터리 잔량과 배터리 용량을 읽어 서버에 충전 계획을 요청합니다. 서버는 계절·요일·시간대 요금을 따져 가장 싼 충전 구간을 계산합니다.
@@ -20,17 +29,26 @@ Pleos Connect(Android Automotive) 차량용 전기차 충전 도우미 앱입니
   - 오늘과 내일의 시간대별 요금 그래프(좌우로 넘겨 보기). 경부하 구간, 할인 시간(있는 날), 예약 구간을 함께 표시합니다.
   - 바로 충전할 때보다 아끼는 금액
 - 잔량이 이미 목표(80%) 이상이면 서버에 묻지 않고 "충전하지 않아도 돼요"를 보여 줍니다. 그래프 아래에는 앞으로 24시간 중 가장 싼 시간과 그 단가를 서버 시간별 단가에서 골라 보여 줍니다. 봄·가을 주말·공휴일에는 경부하보다 낮 할인 시간이 더 쌀 수 있어서, 경부하를 그대로 "가장 싼 시간"이라고 부르지 않습니다.
-- 계획을 처음 받으면 서버가 만든 안내 문장을 Pleos TextToSpeech로 한 번 읽어 줍니다.
+- 브리핑이 없었을 때만, 계획을 처음 받으면 서버가 만든 안내 문장을 Pleos TextToSpeech로 한 번 읽어 줍니다.
 - 출발 시각은 다음 오전 8시를 기준으로 계산하고, 화면에 "내일 오전 8시 출발 기준"처럼 표시합니다.
 
 ### 숫자는 서버 계산값
 
 시각, 금액, 잔량 %, 단가는 모두 서버가 계산하거나 차량이 알려 준 값을 그대로 표시합니다. 앱은 요금을 계산하지 않습니다. 값을 읽지 못하면 기본값이나 예시 숫자를 쓰지 않고, 무엇을 읽지 못했는지와 "다시 시도" 버튼을 보여 줍니다.
 
-- 차량 잔량을 읽지 못함: "차량 정보를 읽지 못했어요."
-- 배터리 용량이 0이거나 없음: 차량 칩에 "용량 확인 필요"를 표시하고 서버에 요청하지 않습니다.
+- 계산하는 중: 숫자 자리에 회색 막대만 보여 줍니다.
+- 차량 잔량이나 용량을 읽지 못함: "배터리 잔량을 읽지 못했어요." 같은 안내와 "권한 확인"(앱 설정 화면), "다시 읽기". 서버에 요청하지 않습니다.
 - 서버에 충전 계획 기능이 아직 없음(404): "서버 준비 중이에요."
-- 연결 실패, 시간 초과(연결 8초, 응답 15초), 서버 오류: 각각 다른 안내와 "다시 시도"
+- 연결 실패, 시간 초과(연결 8초, 응답 15초), 서버 오류(5xx): "지금은 계산할 수 없어요."와 "다시 시도"
+- 서버에 닿지 않을 때는 화면이 열려 있는 동안만 자동으로 다시 시도합니다. 첫 대기 30초, 실패할 때마다 두 배, 최대 30분이고 실제 대기는 0부터 그 값 사이에서 무작위로 고릅니다(full jitter). 앱이 백그라운드로 가면 멈춥니다.
+- 서버가 이유를 들어 거절한 요청(422)은 다시 보내지 않습니다.
+
+### 기기 토큰
+
+- 처음 실행할 때 서버에서 기기 토큰을 한 번 받습니다(`POST /api/car/devices`). 개인정보는 보내지 않습니다.
+- 토큰은 Android Keystore의 앱 전용 AES-256-GCM 키로 암호화해 `noBackupFilesDir`에 저장합니다. 자동 백업에 들어가지 않습니다.
+- 저장한 토큰을 읽을 수 없으면(키 없음, 파일 손상) 파일을 지우고 다시 받습니다. 받지 못하면(오프라인, 발급 한도) 토큰 없이 계산하고 다음 요청 때 다시 시도합니다.
+- 충전 계획과 브리핑 요청에 `Authorization: Bearer`로 붙입니다. 토큰은 로그에 남기지 않습니다.
 
 ## 개발 환경
 
@@ -59,10 +77,12 @@ Pleos 문서 [폼 팩터 테스트 가이드](https://document.pleos.ai/docs/ple
 | Pleos Vehicle 2.3.2 `EvBattery.getEvBatteryStateOfCharge` | 배터리 잔량(%) | `pleos.car.permission.CAR_ENERGY` |
 | Android Automotive `CarPropertyManager` `INFO_EV_BATTERY_CAPACITY` | 배터리 용량(Wh) | `android.car.permission.CAR_INFO` |
 | Android Automotive `CarPropertyManager` `INFO_MODEL` | 차량 칩에 표시할 차종 이름 | `android.car.permission.CAR_INFO` |
-| Pleos TextToSpeech 3.3.1 (`Mode.ON_DEVICE`) | 계획 안내 문장 읽기. 앱 등록이 필요 없는 온디바이스 모드 | 없음 |
-| 서버 API | 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`) | `android.permission.INTERNET` |
+| Android Automotive `CarPropertyManager` `GEAR_SELECTION` | 운전 시작(P 해제) 뒤 시동 브리핑 닫기 | `android.car.permission.CAR_POWERTRAIN` |
+| Pleos TextToSpeech 3.3.1 (`Mode.ON_DEVICE`) | 브리핑과 계획 안내 문장 읽기. 앱 등록이 필요 없는 온디바이스 모드 | 없음 |
+| Android Keystore | 기기 토큰 암호화 키 | 없음 |
+| 서버 API | 기기 토큰(`POST /api/car/devices`), 시동 브리핑(`POST /api/car/briefing`), 충전 계획(`POST /api/car/plan`), 시간대별 요금(`GET /api/timeline`) | `android.permission.INTERNET` |
 
-Pleos Vehicle의 배터리 용량 함수(`getEvBatteryCapacity`)는 SDK 소스에서 `@hide`이고 폐기 예정으로 표시되어 있습니다. 그래서 SDK 주석이 안내하는 Android 표준 속성(`INFO_EV_BATTERY_CAPACITY`)을 씁니다. 숨김 처리되었거나 폐기 예정인 Pleos API는 쓰지 않습니다.
+Pleos Vehicle의 배터리 용량 함수(`getEvBatteryCapacity`)와 기어 함수(`Gear`)는 SDK 소스에서 `@hide`이고 폐기 예정으로 표시되어 있습니다. 그래서 SDK 주석이 안내하는 Android 표준 속성(`INFO_EV_BATTERY_CAPACITY`, `GEAR_SELECTION`)을 씁니다. 숨김 처리되었거나 폐기 예정인 Pleos API는 쓰지 않습니다.
 
 Pleos SDK는 공개 저장소 `https://nexus-playground.pleos.ai/repository/maven-releases/`에서 받습니다(`settings.gradle.kts`).
 
@@ -124,12 +144,12 @@ Android는 기본 설정에서 `http://` 주소를 막으므로 HTTPS 주소를 
 
 ## 구조
 
-- `app/src/main/java/app/wattit/car/car`: 차량 값(잔량, 용량, 차종)과 TTS
-- `data`: 서버 요청과 응답 모델
+- `app/src/main/java/app/wattit/car/car`: 차량 값(잔량, 용량, 차종, 기어), TTS, Keystore 토큰 저장
+- `data`: 서버 요청과 응답 모델, 기기 토큰
 - `domain`: 화면 상태, 한국어 시각 표기("23:00" → "밤 11시"), 요금 그래프 라벨
 - `ui`: Compose 화면
 
-단위 테스트(`app/src/test`)는 순수 Kotlin입니다. 응답 해석, 시각 표기, 오류 상태를 확인하고, 차량 값이 없을 때 서버에 요청을 보내지 않는지도 확인합니다.
+단위 테스트(`app/src/test`)는 순수 Kotlin입니다. 응답 해석(실제 서버 응답을 저장한 파일), 시각 표기, 오류 상태, 브리핑 흐름(자동 닫힘, 20초 상한), 토큰 저장·재발급, 재시도 간격을 확인하고, 차량 값이 없을 때 서버에 요청을 보내지 않는지도 확인합니다.
 
 ## 글꼴
 
